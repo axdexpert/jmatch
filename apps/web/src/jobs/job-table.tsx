@@ -1,0 +1,383 @@
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Badge,
+  type BulkAction,
+  BulkActionBar,
+  Button,
+  Checkbox,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  Table,
+  TableBody,
+  TableCell,
+  TableGroupRow,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TableSortHead,
+  Timestamp,
+  useRowKeyboard,
+} from "@twoux/ui";
+import { Check, ChevronDown, CircleSlash, Download, Ellipsis, ExternalLink, FileText, PanelRightOpen, Trash2, Undo2 } from "lucide-react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { useKeys } from "../app/keyboard";
+import { Picker, useMedia } from "../lib/shared";
+import { DownloadItems } from "./download";
+import { GROUP_BAND, GroupIcon, Score, StatusLabel } from "./marks";
+import { type Group, isUndecided, type Job, nextSort, plural, postingLabel, type Sort, STATUS_OPTIONS, type Status } from "./model";
+import { Place } from "./place";
+
+type Props = {
+  label: string;
+  groups: Group[];
+  selected: string | null;
+  onOpen: (id: string) => void;
+  tracker?: boolean;
+  sort: Sort | null;
+  onSort: (s: Sort | null) => void;
+  /** The address of a job, for its link. */ hrefOf: (id: string) => string;
+  checked: string[];
+  onCheck: (ids: string[]) => void;
+  actions: JobActions;
+};
+/** Everything that can be done to one job or many. A row's menu passes one id, the bulk bar passes the selection. */
+export type JobActions = {
+  decide: (ids: string[], s: Status) => void;
+  tailor: (ids: string[]) => void;
+  remove: (ids: string[]) => void;
+  exportCsv: (ids: string[]) => void;
+};
+
+function RowMenu({
+  job,
+  tracker,
+  disabled,
+  onOpen,
+  actions,
+}: {
+  job: Job;
+  tracker?: boolean;
+  disabled: boolean;
+  onOpen: () => void;
+  actions: JobActions;
+}) {
+  const ids = [job.id];
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${job.title} at ${job.company}`} disabled={disabled}>
+          <Ellipsis />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={onOpen}>
+          <PanelRightOpen />
+          Open job
+        </DropdownMenuItem>
+        {job.url && (
+          <DropdownMenuItem asChild onSelect={() => isUndecided(job) && setTimeout(() => actions.decide(ids, "opened"), 50)}>
+            <a href={job.url} target="_blank" rel="noopener">
+              <ExternalLink />
+              {postingLabel(job)}
+            </a>
+          </DropdownMenuItem>
+        )}
+        {job.resume ? (
+          <DownloadItems job={job} />
+        ) : (
+          <DropdownMenuItem
+            onSelect={() => {
+              onOpen();
+              actions.tailor(ids);
+            }}
+          >
+            <FileText />
+            Tailor resume
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSeparator />
+        {tracker ? (
+          <DropdownMenuItem onSelect={() => actions.decide(ids, "saved")}>
+            <Undo2 />
+            Move back to Matches
+          </DropdownMenuItem>
+        ) : (
+          <>
+            <DropdownMenuItem onSelect={() => actions.decide(ids, "applied")}>
+              <Check />
+              Mark applied
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => actions.decide(ids, "skipped")}>
+              <CircleSlash />
+              Not applying
+            </DropdownMenuItem>
+          </>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onSelect={() => actions.remove(ids)}>
+          <Trash2 />
+          Remove job
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+export function JobTable({ label, groups, selected, onOpen, tracker, sort, onSort, checked, onCheck, actions, hrefOf }: Props) {
+  const jobs = groups.flatMap((g) => g.jobs);
+  // ⇧J calls this twice in one keypress, so each call builds on the one before it.
+  const latest = useRef(checked);
+  latest.current = checked;
+  const toggle = (id: string, on = !latest.current.includes(id)) => {
+    latest.current = on ? [...new Set([...latest.current, id])] : latest.current.filter((x) => x !== id);
+    onCheck(latest.current);
+  };
+  const keys = useRowKeyboard({
+    count: jobs.length,
+    onToggle: (i, v) => {
+      const job = jobs[i];
+      if (job) toggle(job.id, v);
+    },
+    onOpen: (i) => {
+      const job = jobs[i];
+      if (job) onOpen(job.id);
+    },
+    onClear: () => onCheck([]),
+    selected: checked.length,
+  });
+  const [confirm, setConfirm] = useState(false);
+  const n = checked.length;
+  const remove = () => (n > 1 ? setConfirm(true) : actions.remove(checked));
+  const untailored = jobs.filter((j) => checked.includes(j.id) && !j.resume).map((j) => j.id);
+  const tailorAction: BulkAction = {
+    label: n === 1 ? "Tailor resume" : "Tailor resumes",
+    icon: <FileText />,
+    shortcut: "T",
+    disabled: !untailored.length,
+    onSelect: () => actions.tailor(untailored),
+  };
+  const removeAction: BulkAction = { label: n === 1 ? "Remove job" : "Remove jobs", icon: <Trash2 />, destructive: true, onSelect: remove };
+  const bulk: BulkAction[] = tracker
+    ? [tailorAction, { label: "Export CSV", icon: <Download />, shortcut: "⇧E", onSelect: () => actions.exportCsv(checked) }, removeAction]
+    : [
+        { label: "Mark applied", icon: <Check />, shortcut: "A", onSelect: () => actions.decide(checked, "applied") },
+        { label: "Not applying", icon: <CircleSlash />, shortcut: "⇧N", onSelect: () => actions.decide(checked, "skipped") },
+        tailorAction,
+        removeAction,
+      ];
+  const roomy = useMedia("(min-width: 700px)");
+  const full = roomy && !selected;
+  // Company and place get their own columns when they fit; with less room, place folds under company, then both fold under the title.
+  const ownCompany = useMedia("(min-width: 960px)") && !selected;
+  const ownPlace = useMedia("(min-width: 1200px)") && !selected;
+  const at = jobs.findIndex((j) => j.id === selected);
+
+  // The open job and the focused row are the same row, whichever one moved.
+  useEffect(() => {
+    if (at >= 0) keys.setFocused(at);
+  }, [selected, at]);
+  useEffect(() => {
+    const j = jobs[keys.focused];
+    if (selected && j && j.id !== selected) onOpen(j.id);
+  }, [keys.focused]);
+
+  // The arrows, J and K start the list from anywhere on the page; from then on the list and the panel handle them.
+  const start = (key: string) => () => {
+    const body = document.querySelector<HTMLElement>("tbody[data-focus-fallback]");
+    if (selected || !body || body.contains(document.activeElement)) return false;
+    body.focus();
+    body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  };
+  useKeys({ J: start("j"), K: start("k"), ARROWDOWN: start("j"), ARROWUP: start("k") });
+
+  const cols = 4 + (ownCompany ? 1 : 0) + (ownPlace ? 1 : 0) + (tracker ? (roomy ? 1 : 0) + (full ? 1 : 0) : full ? 2 : 0);
+  const row = (j: Job, i: number) => (
+    <TableRow
+      key={j.id}
+      {...keys.rowProps(i)}
+      data-state={selected === j.id || checked.includes(j.id) ? "selected" : undefined}
+      onClick={(e) => {
+        if (!(e.target as HTMLElement).closest("a, button, [role=listbox], [role=option], [role=menu], [data-own-click]")) onOpen(j.id);
+      }}
+      className="cursor-default"
+    >
+      <TableCell data-own-click className="w-9">
+        <Checkbox
+          aria-label={`Select ${j.title} at ${j.company}`}
+          checked={checked.includes(j.id)}
+          onCheckedChange={(v) => toggle(j.id, v === true)}
+        />
+      </TableCell>
+      <TableCell className="w-16">
+        <Score job={j} />
+      </TableCell>
+      <TableCell className="whitespace-normal">
+        <div className="flex flex-wrap items-center gap-x-inline">
+          <a
+            href={hrefOf(j.id)}
+            className="rounded-xs font-medium text-ink underline-offset-2 hover:underline"
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+              e.preventDefault();
+              onOpen(j.id);
+            }}
+          >
+            {j.title}
+          </a>
+          {!tracker && j.status === "saved" && <Badge variant="secondary">Saved</Badge>}
+          {j.resume && <Badge variant="outline">Resume ready</Badge>}
+        </div>
+        {!ownCompany && (
+          <div className="text-ink-2">
+            <Place before={j.company} location={j.location} />
+          </div>
+        )}
+      </TableCell>
+      {ownCompany && (
+        <TableCell className="text-ink">
+          <div className="max-w-48 truncate" title={j.company}>
+            {j.company}
+          </div>
+          {!ownPlace && j.location && (
+            <div className="text-ink-2">
+              <Place location={j.location} />
+            </div>
+          )}
+        </TableCell>
+      )}
+      {ownPlace && (
+        <TableCell className="text-ink-2">
+          <Place location={j.location} />
+        </TableCell>
+      )}
+      {tracker && roomy && (
+        <TableCell className="w-44">
+          <Picker
+            small
+            hideLabel
+            label={`Status of ${j.title} at ${j.company}`}
+            value={j.status}
+            options={STATUS_OPTIONS}
+            render={(v, text) => <StatusLabel status={v}>{text}</StatusLabel>}
+            onChange={(v) => actions.decide([j.id], v)}
+          />
+        </TableCell>
+      )}
+      {tracker && full && (
+        <TableCell className="w-32 text-ink-2">
+          {j.appliedAt ? <Timestamp value={new Date(j.appliedAt)} format="date" short /> : "Not applied"}
+        </TableCell>
+      )}
+      {!tracker && full && (
+        <>
+          <TableCell className="text-ink-2">{j.pay || "Not stated"}</TableCell>
+          <TableCell className="w-24 text-ink-2">
+            <Timestamp value={new Date(j.addedAt)} short />
+          </TableCell>
+        </>
+      )}
+      <TableCell data-own-click className="w-10 text-right">
+        <RowMenu job={j} tracker={tracker} disabled={n > 0} onOpen={() => onOpen(j.id)} actions={actions} />
+      </TableCell>
+    </TableRow>
+  );
+  // Matches come best score first until another column is chosen. Its groups keep their order; sorting works inside each one.
+  const now = sort ?? (tracker ? null : { by: "score", dir: "desc" as const });
+  const head = (by: string, name: string) => (
+    <TableSortHead sorted={now?.by === by ? now.dir : false} onSort={() => onSort(nextSort(now, by))}>
+      {name}
+    </TableSortHead>
+  );
+  let i = 0;
+  return (
+    <div data-full-width className="border-b border-line">
+      <BulkActionBar count={n} noun={n === 1 ? "job" : "jobs"} onClear={() => onCheck([])} actions={bulk} className="px-page">
+        {tracker && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="sm">
+                Change status
+                <ChevronDown />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              {STATUS_OPTIONS.filter(([v]) => v !== "new" && v !== "opened").map(([v, t]) => (
+                <DropdownMenuItem key={v} onSelect={() => actions.decide(checked, v)}>
+                  <StatusLabel status={v}>{t}</StatusLabel>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </BulkActionBar>
+      <div className="overflow-x-auto">
+        <Table aria-label={label}>
+          <TableHeader>
+            <TableRow>
+              <TableHead>
+                <Checkbox
+                  aria-label="Select all jobs"
+                  checked={n > 0 && n === jobs.length ? true : n > 0 ? "indeterminate" : false}
+                  onCheckedChange={(v) => onCheck(v ? jobs.map((j) => j.id) : [])}
+                />
+              </TableHead>
+              {head("score", "Score")}
+              {head("title", "Job")}
+              {ownCompany && head("company", "Company")}
+              {ownPlace && head("place", "Place")}
+              {tracker && roomy && head("status", "Status")}
+              {tracker && full && head("applied", "Applied")}
+              {!tracker && full && (
+                <>
+                  {head("pay", "Pay")}
+                  {head("found", "Found")}
+                </>
+              )}
+              <TableHead>
+                <span className="sr-only">Actions</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody {...keys.bodyProps}>
+            {groups.map((g) => (
+              <Fragment key={g.id}>
+                {g.id !== "all" && (
+                  <TableGroupRow label={g.label} count={g.jobs.length} colSpan={cols} className={GROUP_BAND[g.id]}>
+                    <GroupIcon id={g.id} />
+                  </TableGroupRow>
+                )}
+                {g.jobs.map((j) => row(j, i++))}
+              </Fragment>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <AlertDialog open={confirm} onOpenChange={setConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove {plural(n, "job")}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Their notes, history and tailored resumes go too. You can undo this straight after.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep jobs</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => actions.remove(checked)}>
+              Remove jobs
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

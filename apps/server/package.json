@@ -1,0 +1,28 @@
+{
+  "name": "@job-match/server",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./app": "./src/app.ts",
+    "./workspace": "./src/workspace.ts"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "openapi": "tsx src/export-openapi.ts",
+    "typecheck": "tsc",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.2.0",
+    "@hono/zod-openapi": "^1.7.3",
+    "hono": "^5.0.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.23.18",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

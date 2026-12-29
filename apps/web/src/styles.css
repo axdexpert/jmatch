@@ -1,0 +1,293 @@
+@import "tailwindcss";
+@import "@twoux/ui/styles.css";
+@source "../node_modules/@twoux/ui/src";
+
+/* Shortcut keys show in a tooltip (key-tips.tsx), not on the button. The search box has room for its key, except on a phone. */
+[data-slot="button"]:not([data-shows-key]) > kbd {
+  display: none;
+}
+@media (max-width: 640px), (hover: none) and (pointer: coarse) {
+  [data-slot="button"] kbd {
+    display: none;
+  }
+}
+
+/* A table that runs edge to edge: its outer columns and group labels line up with the page title. */
+[data-full-width] :is(th, td):first-child:not([scope="rowgroup"]) {
+  padding-left: var(--spacing-page);
+}
+[data-full-width] :is(th, td):last-child:not([scope="rowgroup"]) {
+  padding-right: var(--spacing-page);
+}
+[data-full-width] [data-slot="table-group-row"] > th > div {
+  padding-inline: var(--spacing-page);
+}
+
+/* Tags on the profile: a quiet pill that stands off the white field, with a dot that says which kind it is.
+   A tag TwoUX marks as not valid, or flashes as a repeat, keeps its own look. */
+[data-slot="tag-input"] li:not(:has(> svg), .bg-selected) {
+  border-color: var(--color-line);
+  background: var(--color-surface-2);
+}
+[data-slot="tag-input"] li:not(:has(> svg))::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dot, var(--color-c1));
+}
+[data-tags="places"] {
+  --dot: var(--color-c3);
+}
+[data-tags="must"] {
+  --dot: var(--color-c6);
+}
+[data-tags="avoid"] {
+  --dot: var(--color-c8);
+}
+
+[data-slot="combobox"] > span:has(> button) {
+  border-color: var(--color-line);
+  background: var(--color-surface-2);
+}
+[data-slot="combobox"] > span:has(> button)::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dot, var(--color-c1));
+}
+
+/* Lists sit on white, against the sidebar's grey. Pages made of cards sit on an off-white, so the cards stand out. */
+main {
+  --sp-page: 12px;
+  --spacing-page: 12px;
+  background: var(--color-surface);
+}
+/* prettier-ignore */
+main:has(#settings-form, [data-grey-page]) { background: light-dark(#f9f9fa, var(--color-bg)); } /* twoux-check-ignore: this exact page colour was asked for, and no role token has it */
+
+/* The view tabs run edge to edge with a line above and below. Search and filters have their own band below. */
+[data-list-tools] {
+  margin-inline: calc(-1 * var(--spacing-page));
+}
+[data-list-tools] > :first-child {
+  border-top: 1px solid var(--color-line);
+}
+[data-list-search] {
+  border-bottom: 1px solid var(--color-line);
+  background: var(--color-surface-2);
+}
+
+/* While rows are selected, the bar above them has the same colour as the rows, and its actions look like buttons. */
+[data-slot="bulk-action-bar"] {
+  background: var(--color-primary-soft);
+}
+[data-slot="bulk-action-bar"] button {
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface);
+}
+[data-slot="bulk-action-bar"] button:hover:not(:disabled) {
+  background: var(--color-hover);
+}
+
+/* The alert preview fills its card to the edges, so there is one border, not two. */
+[data-bleed] {
+  padding-inline: 0;
+  margin-bottom: -12px;
+}
+[data-slot="card"]:has(> [data-bleed]) {
+  gap: 12px;
+  padding-block: 12px;
+}
+[data-flag] {
+  border-radius: 2px;
+}
+
+/* Cards in a row share one height, and what is in them stays together at the top. */
+[data-grey-page] [data-slot="chart"] {
+  align-content: start;
+}
+
+/* Every horizontal bar is 8px thick, so the label and the number lead and the bar supports them. */
+[data-grey-page] [data-slot="chart"] > ol > li {
+  font-size: var(--text-base);
+}
+[data-grey-page] [data-slot="chart"] > ol > li > span:nth-child(2) {
+  height: 8px;
+  border-radius: 999px;
+}
+[data-grey-page] [data-slot="chart"] > ol > li > span:nth-child(2) > span {
+  border-radius: 999px;
+}
+
+/* A text box reads at the same size as the fields around it. */
+textarea {
+  font-size: var(--text-base) !important;
+}
+
+/* On a phone the job panel's four tabs share the width, so none is cut off. */
+@media (max-width: 400px) {
+  [data-slot="tabs-list"][aria-label="Job details"],
+  [role="tablist"][aria-label="Job details"] {
+    gap: 12px;
+  }
+}
+
+/* The view menu acts on the open view, so it sits against that view's tab, which leaves room for it. */
+[data-slot="saved-views"] {
+  position: relative;
+}
+[data-slot="saved-views"] [role="tab"] {
+  transition-property: color, background-color;
+}
+[data-slot="saved-views"]:has([aria-label^="Manage view"]) [role="tab"][data-state="active"] {
+  margin-right: 16px;
+}
+[data-slot="saved-views"] > :nth-child(2) {
+  position: absolute;
+  left: var(--menu-x, 0);
+  top: 0;
+  bottom: 0;
+  padding: 0;
+}
+
+/* The view tabs scroll, which cuts off anything below their edge, so the open tab's line sits inside it and shows its full 2px. */
+[data-slot="saved-views"] [role="tablist"] > .bg-primary {
+  bottom: 0;
+}
+
+/* The larger view of a resume scrolls inside its dialog, which always fits the window. */
+[data-resume-full] {
+  max-height: 72dvh;
+}
+@media (min-width: 640px) {
+  [data-resume-full] div[data-resume-page] {
+    padding: 32px 40px;
+    font-size: var(--text-md);
+    line-height: var(--text-md--line-height);
+  }
+}
+
+/* Messages keep clear of the job panel's footer on phones too, not only on wider screens. */
+@media (max-width: 600px) {
+  [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: var(--offset-bottom) !important;
+  }
+}
+
+/* A busy button swaps its icon for the spinner, so it never shows both and keeps its width. */
+[data-slot="button"][aria-busy="true"] > svg {
+  display: none;
+}
+
+/* Badges are smaller than the text beside them: 11px in 18px of height, with a 4px dot. */
+[data-slot="badge"] {
+  height: 18px;
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
+}
+[data-slot="badge"] > [aria-hidden="true"].rounded-full {
+  width: 4px;
+  height: 4px;
+}
+
+/* Tight and small, like the tools this sits beside: every button is 28px high with 13px text. */
+[data-slot="button"][data-size="default"] {
+  height: 28px;
+  padding-inline: 10px;
+  gap: 6px;
+}
+
+/* One 44px row holds the page title and its actions, with a line under it. */
+main {
+  --sp-page-top: 8px;
+  --spacing-page-top: 8px;
+}
+[data-slot="page-header"] {
+  gap: 8px;
+}
+[data-slot="page-header"] > :first-child {
+  align-items: center;
+  min-height: 28px;
+}
+[data-slot="page-header"] h1 {
+  font-size: 14px;
+  line-height: 20px;
+}
+[data-slot="page-header"]:not(:has([data-list-tools])) {
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--color-line);
+}
+
+/* The job panel: a small title block, tabs from edge to edge that stay in view, and a shallow footer. */
+div:has(> div > [data-job-head]) {
+  gap: 2px;
+  padding-block: 10px;
+}
+div:has(> div > [data-job-head]) > h2 {
+  font-size: 14px;
+  line-height: 20px;
+}
+[data-slot="tabs-list"][aria-label="Job details"] {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  width: auto;
+  margin-inline: -16px;
+  padding-inline: 16px;
+  border-top: 1px solid var(--color-line);
+  background: var(--color-surface);
+}
+div:has(> [data-job-panel]) {
+  padding-block: 7px;
+}
+/* The footer keeps to one row: "Not applying" is words only, and only its icon on the narrowest phones. */
+[data-not-applying] > svg {
+  display: none;
+}
+@media (max-width: 400px) {
+  [data-job-panel] {
+    gap: 6px;
+  }
+  [data-job-panel] > a > svg {
+    display: none;
+  }
+}
+@media (max-width: 370px) {
+  [data-not-applying] > svg {
+    display: block;
+  }
+  [data-not-applying] > span {
+    display: none;
+  }
+}
+
+/* Each section in the panel starts with a band from edge to edge. The first one sits right under the tabs. */
+[data-band] {
+  margin-inline: -16px;
+  padding-inline: 16px;
+  border-block: 1px solid var(--color-line);
+  background: var(--color-surface-2);
+}
+[role="tabpanel"] > section:first-child > [data-band] {
+  border-top: 0;
+}
+[data-list-search] input[type="search"] {
+  height: 28px;
+}
+
+/* Set-up hangs from one height, so the card stays put from step to step. */
+@media (min-width: 768px) {
+  main[data-setup] {
+    padding-top: 96px;
+  }
+}
+
+/* The key tooltip sits above messages, which can cover the button it belongs to. */
+[data-radix-popper-content-wrapper]:has([data-key-tip]) {
+  z-index: 1000000000 !important;
+}

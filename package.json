@@ -1,0 +1,25 @@
+{
+  "name": "job-match",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter './apps/*' dev",
+    "generate": "pnpm --filter @job-match/server openapi && pnpm --filter @job-match/web generate",
+    "generate:check": "pnpm generate && git diff --exit-code -- openapi.json apps/web/src/api",
+    "start": "pnpm --filter @job-match/server start",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "e2e": "pnpm --filter @job-match/web exec vite build --logLevel warn && playwright test",
+    "build": "pnpm --filter @job-match/web build",
+    "check:ui": "twoux check apps/web/src"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "prettier": "^3.10.3",
+    "twoux": "0.2.0"
+  }
+}

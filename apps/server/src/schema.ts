@@ -1,0 +1,164 @@
+import { z } from "@hono/zod-openapi";
+
+/**
+ * The single source of truth for data shapes. The OpenAPI document, the web client,
+ * its Query options and its runtime validators are all generated from this file.
+ */
+
+export const StatusSchema = z.enum(["new", "saved", "opened", "applied", "interview", "offer", "rejected", "skipped"]).openapi("Status");
+export const VerdictSchema = z.enum(["apply", "maybe", "skip"]).openapi("Verdict");
+/** `.nullable()` would make the shared type itself nullable in the OpenAPI document. */
+const orNull = <T extends z.ZodType>(schema: T) => z.union([schema, z.null()]);
+/** Milliseconds since 1970. */
+const time = z.number().int();
+
+export const ResumeLineSchema = z
+  .object({
+    id: z.number().int(),
+    kind: z.enum(["name", "contact", "summary", "skill", "job", "head", "bullet"]),
+    text: z.string(),
+    /** Why this line has no source in the resume. Empty when it has one. */
+    flag: z.string(),
+    /** Whether the line is in the download. Flagged lines start out of it. */
+    on: z.boolean(),
+  })
+  .openapi("ResumeLine");
+
+export const TailoredResumeSchema = z
+  .object({ lines: z.array(ResumeLineSchema), changes: z.array(z.string()), at: time })
+  .openapi("TailoredResume");
+
+export const JobSchema = z
+  .object({
+    id: z.string(),
+    /** Rises with every change on the server. The client uses it to ignore stale data. */
+    version: z.number().int(),
+    title: z.string(),
+    company: z.string(),
+    location: z.string(),
+    pay: z.string(),
+    url: z.string(),
+    description: z.string(),
+    parts: z.object({ skills: z.number(), level: z.number(), prefs: z.number(), place: z.number() }),
+    score: z.number().int().min(0).max(100),
+    verdict: VerdictSchema,
+    blocker: z.string(),
+    why: z.array(z.string()),
+    gaps: z.array(z.string()),
+    advice: z.string(),
+    notes: z.string(),
+    status: StatusSchema,
+    addedAt: time,
+    appliedAt: time.nullable(),
+    history: z.array(z.object({ status: StatusSchema, at: time })),
+    /** A resume for this job is being written right now. */
+    tailoring: z.boolean(),
+    resume: TailoredResumeSchema.optional(),
+  })
+  .openapi("Job");
+
+export const SearchSchema = z
+  .object({ running: z.boolean(), /** The jobs the last search added. */ found: z.array(z.string()) })
+  .openapi("Search");
+export const JobListSchema = z.object({ version: z.number().int(), jobs: z.array(JobSchema), search: SearchSchema }).openapi("JobList");
+
+/** What a request did. `id` undoes it, when it can be undone. */
+export const ChangeSchema = z
+  .object({ id: z.string().nullable(), version: z.number().int(), jobs: z.array(JobSchema), removed: z.array(z.string()) })
+  .openapi("Change");
+
+export const ResumeFileSchema = z
+  .object({
+    name: z.string(),
+    size: z.number(),
+    at: time,
+    pages: z.number().int().optional(),
+    /** Pictures of a PDF's first pages, for the preview. */
+    images: z.array(z.string().startsWith("data:image/")).max(3).optional(),
+  })
+  .openapi("ResumeFile");
+
+export const ProfileSchema = z
+  .object({
+    /** Null when the text was pasted. */
+    file: orNull(ResumeFileSchema),
+    resume: z.string().max(60_000),
+    roles: z.array(z.string()),
+    level: z.string(),
+    places: z.array(z.string()),
+    setup: z.string(),
+    pay: z.string(),
+    contract: z.string(),
+    must: z.array(z.string()),
+    avoid: z.array(z.string()),
+    note: z.string(),
+    email: z.string(),
+    phone: z.string(),
+    frequency: z.enum(["30m", "1h", "1d", "1w"]),
+    channels: z.array(z.enum(["email", "whatsapp", "claude"])),
+    minScore: z.number().int(),
+    alertsOn: z.boolean(),
+  })
+  .openapi("Profile");
+export const ProfilePatchSchema = ProfileSchema.partial().openapi("ProfilePatch");
+
+export const ListNameSchema = z.enum(["matches", "tracker"]).openapi("ListName");
+export const SortSchema = z.object({ by: z.string(), dir: z.enum(["asc", "desc"]) }).openapi("Sort");
+export const ViewSchema = z
+  .object({
+    id: z.string(),
+    name: z.string().trim().min(1),
+    filters: z.record(z.string(), z.array(z.string())),
+    sort: orNull(SortSchema),
+  })
+  .openapi("View");
+export const ViewsSchema = z.object({ views: z.array(ViewSchema).min(1), defaultId: z.string() }).openapi("Views");
+
+export const WorkspaceSchema = z
+  .object({
+    profile: ProfileSchema,
+    views: z.object({ matches: ViewsSchema, tracker: ViewsSchema }),
+    /** Someone new: they answer three questions before they see any jobs. */
+    onboarding: z.boolean(),
+    /** Whether the list of first things to do is shown. */
+    guide: z.boolean(),
+    /** Whether there is an earlier workspace to go back to. */
+    hasPrevious: z.boolean(),
+  })
+  .openapi("Workspace");
+
+/** For trying the product before adding anything. */
+export const ExampleSchema = z.object({ resume: z.string(), jobs: z.array(JobSchema) }).openapi("Example");
+
+export const JobIdsSchema = z.object({ ids: z.array(z.string()).min(1) }).openapi("JobIds");
+export const DecisionSchema = JobIdsSchema.extend({ status: StatusSchema }).openapi("Decision");
+export const JobPatchSchema = z
+  .object({ notes: z.string().max(10_000), lines: z.array(ResumeLineSchema.pick({ id: true, text: true, on: true })) })
+  .partial()
+  .openapi("JobPatch");
+export const PostingSchema = z
+  .object({
+    posting: z.string().trim().min(80, "Paste the full posting, not only the link."),
+    url: z.string(),
+    /** True for a job the person already applied to. */
+    applied: z.boolean(),
+  })
+  .openapi("Posting");
+export const FinishOnboardingSchema = z.object({ alertsOn: z.boolean() }).openapi("FinishOnboarding");
+export const GuideSchema = z.object({ shown: z.boolean() }).openapi("Guide");
+export const ProblemSchema = z.object({ message: z.string() }).openapi("Problem");
+
+export type Status = z.infer<typeof StatusSchema>;
+export type ResumeLine = z.infer<typeof ResumeLineSchema>;
+export type TailoredResume = z.infer<typeof TailoredResumeSchema>;
+export type Job = z.infer<typeof JobSchema>;
+export type JobPatch = z.infer<typeof JobPatchSchema>;
+export type JobList = z.infer<typeof JobListSchema>;
+export type Change = z.infer<typeof ChangeSchema>;
+export type Profile = z.infer<typeof ProfileSchema>;
+export type ProfilePatch = z.infer<typeof ProfilePatchSchema>;
+export type ListName = z.infer<typeof ListNameSchema>;
+export type Views = z.infer<typeof ViewsSchema>;
+export type Workspace = z.infer<typeof WorkspaceSchema>;
+export type Example = z.infer<typeof ExampleSchema>;
+export type Posting = z.infer<typeof PostingSchema>;
