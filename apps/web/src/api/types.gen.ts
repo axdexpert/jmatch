@@ -63,6 +63,8 @@ export type ResumeLine = {
 
 export type Search = {
     running: boolean;
+    done: number;
+    total: number;
     found: Array<string>;
 };
 
@@ -100,6 +102,39 @@ export type JobIds = {
     ids: Array<string>;
 };
 
+export type SearchUpdate = {
+    version: number;
+    search: Search;
+};
+
+export type StreamMessage = {
+    at: number;
+    event: ServerEvent;
+};
+
+export type ServerEvent = ({
+    type: 'jobs.changed';
+} & JobsChangedEvent) | ({
+    type: 'search.changed';
+} & SearchChangedEvent) | ({
+    type: 'resync';
+} & ResyncEvent);
+
+export type JobsChangedEvent = {
+    version: number;
+    jobs: Array<Job>;
+    removed: Array<string>;
+    type: 'jobs.changed';
+};
+
+export type SearchChangedEvent = SearchUpdate & {
+    type: 'search.changed';
+};
+
+export type ResyncEvent = {
+    type: 'resync';
+};
+
 export type Workspace = {
     profile: Profile;
     views: {
@@ -109,6 +144,7 @@ export type Workspace = {
     onboarding: boolean;
     guide: boolean;
     hasPrevious: boolean;
+    qaTools: boolean;
 };
 
 export type Profile = {
@@ -191,6 +227,20 @@ export type Example = {
 
 export type FinishOnboarding = {
     alertsOn: boolean;
+};
+
+export type Trouble = {
+    slowMs: number;
+    refuseNext: boolean;
+};
+
+export type Load = {
+    jobs: number;
+    perSecond: number;
+};
+
+export type Drop = {
+    seconds: number;
 };
 
 export type ListJobsData = {
@@ -398,10 +448,37 @@ export type StartSearchResponses = {
     /**
      * The search is running
      */
-    200: JobList;
+    200: SearchUpdate;
 };
 
 export type StartSearchResponse = StartSearchResponses[keyof StartSearchResponses];
+
+export type StreamEventsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        after?: string;
+    };
+    url: '/api/events';
+};
+
+export type StreamEventsErrors = {
+    /**
+     * Live updates are off for now
+     */
+    503: Problem;
+};
+
+export type StreamEventsError = StreamEventsErrors[keyof StreamEventsErrors];
+
+export type StreamEventsResponses = {
+    /**
+     * A stream of messages
+     */
+    200: StreamMessage;
+};
+
+export type StreamEventsResponse = StreamEventsResponses[keyof StreamEventsResponses];
 
 export type GetWorkspaceData = {
     body?: never;
@@ -652,3 +729,94 @@ export type RestorePreviousResponses = {
 };
 
 export type RestorePreviousResponse = RestorePreviousResponses[keyof RestorePreviousResponses];
+
+export type GetTroubleData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/qa';
+};
+
+export type GetTroubleResponses = {
+    /**
+     * The trouble switched on now
+     */
+    200: Trouble;
+};
+
+export type GetTroubleResponse = GetTroubleResponses[keyof GetTroubleResponses];
+
+export type CauseTroubleData = {
+    body: Trouble;
+    path?: never;
+    query?: never;
+    url: '/api/qa';
+};
+
+export type CauseTroubleErrors = {
+    /**
+     * The request is not valid
+     */
+    400: Problem;
+};
+
+export type CauseTroubleError = CauseTroubleErrors[keyof CauseTroubleErrors];
+
+export type CauseTroubleResponses = {
+    /**
+     * The trouble switched on now
+     */
+    200: Trouble;
+};
+
+export type CauseTroubleResponse = CauseTroubleResponses[keyof CauseTroubleResponses];
+
+export type FindManyJobsData = {
+    body: Load;
+    path?: never;
+    query?: never;
+    url: '/api/qa/load';
+};
+
+export type FindManyJobsErrors = {
+    /**
+     * The request is not valid
+     */
+    400: Problem;
+};
+
+export type FindManyJobsError = FindManyJobsErrors[keyof FindManyJobsErrors];
+
+export type FindManyJobsResponses = {
+    /**
+     * The jobs are coming in
+     */
+    200: SearchUpdate;
+};
+
+export type FindManyJobsResponse = FindManyJobsResponses[keyof FindManyJobsResponses];
+
+export type DropConnectionsData = {
+    body: Drop;
+    path?: never;
+    query?: never;
+    url: '/api/qa/drop';
+};
+
+export type DropConnectionsErrors = {
+    /**
+     * The request is not valid
+     */
+    400: Problem;
+};
+
+export type DropConnectionsError = DropConnectionsErrors[keyof DropConnectionsErrors];
+
+export type DropConnectionsResponses = {
+    /**
+     * Every live connection is cut
+     */
+    200: Drop;
+};
+
+export type DropConnectionsResponse = DropConnectionsResponses[keyof DropConnectionsResponses];

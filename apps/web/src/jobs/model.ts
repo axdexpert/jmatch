@@ -67,6 +67,7 @@ const FILTER_VALUE: Record<string, (job: Job) => string> = {
   resume: (job) => (job.resume ? "yes" : "no"),
   setup: setupOf,
 };
+export const filterValue = (job: Job, field: string) => FILTER_VALUE[field]?.(job) ?? "";
 /** Every value a filter can have. Anything else in a link is ignored. */
 export const FILTER_VALUES: Record<string, string[]> = {
   status: STATUSES,
@@ -76,7 +77,7 @@ export const FILTER_VALUES: Record<string, string[]> = {
 };
 /** `skip` leaves one filter out, to count what each of its values would show. */
 export const matchesFilters = (job: Job, filters: Filters, skip?: string) =>
-  Object.entries(filters).every(([key, values]) => key === skip || values.length === 0 || values.includes(FILTER_VALUE[key]?.(job) ?? ""));
+  Object.entries(filters).every(([key, values]) => key === skip || values.length === 0 || values.includes(filterValue(job, key)));
 export const matchesSearch = (job: Job, query: string) =>
   `${job.title} ${job.company} ${job.location} ${job.notes}`.toLowerCase().includes(query.trim().toLowerCase());
 

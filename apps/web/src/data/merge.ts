@@ -1,37 +1,65 @@
-import type { Change, Job, JobList } from "../api";
+import type { Change, Job, JobList, SearchUpdate } from "../api";
 
-/** The job list, plus the version at which each removed job went, so a late answer can't bring one back. */
-export type JobCache = JobList & { removed: Record<string, number> };
+export type JobCache = JobList & {
+  /** The version at which each removed job went, so a late answer can't bring one back. */
+  removed: Record<string, number>;
+  /** The version the search is at. It moves between two lists, as jobs do. */
+  searchVersion: number;
+};
+export type Changed = Pick<Change, "version" | "jobs" | "removed">;
 
 /**
- * Jobs reach the cache from fetches and from the answers to changes, in any order.
- * These two rules decide what wins: the newer version of a job, and the newer list.
+ * Jobs reach the cache from fetches, from the answers to changes and from the live connection, in any order.
+ * These rules decide what wins: the newer version of a job, the newer search, and the newer list.
  */
 
-export function applyChange(cache: JobCache, change: Pick<Change, "version" | "jobs" | "removed">): JobCache {
-  const incoming = new Map(change.jobs.map((job) => [job.id, job]));
-  const gone = new Set(change.removed);
-  const known = new Set(cache.jobs.map(({ id }) => id));
+export function applyChange(cache: JobCache, change: Changed): JobCache {
+  const at = new Map(cache.jobs.map((job, index) => [job.id, index]));
+  const jobs = [...cache.jobs];
   const removed = { ...cache.removed };
-  for (const id of gone) removed[id] = Math.max(removed[id] ?? 0, change.version);
+  const gone = new Set<string>();
+  let changed = false;
 
-  const kept = cache.jobs
-    .filter((job) => !(gone.has(job.id) && job.version <= change.version))
-    .map((job) => {
-      const next = incoming.get(job.id);
-      return next && next.version > job.version ? next : job;
-    });
-  // Older than the list and missing from it means it was removed.
-  const added = change.jobs.filter((job) => !known.has(job.id) && job.version > cache.version && job.version > (removed[job.id] ?? 0));
-  return { ...cache, jobs: [...kept, ...added], removed };
+  for (const id of change.removed) {
+    if (change.version <= (removed[id] ?? 0)) continue;
+    changed = true;
+    removed[id] = change.version;
+    const index = at.get(id);
+    const job = index === undefined ? undefined : jobs[index];
+    if (job && job.version <= change.version) gone.add(id);
+  }
+  for (const job of change.jobs) {
+    const index = at.get(job.id);
+    const known = index === undefined ? undefined : jobs[index];
+    if (index !== undefined && known) {
+      if (job.version <= known.version) continue;
+      jobs[index] = job;
+      gone.delete(job.id);
+    } else {
+      // Older than the list and missing from it means it was removed.
+      if (job.version <= cache.version || job.version <= (removed[job.id] ?? 0)) continue;
+      at.set(job.id, jobs.push(job) - 1);
+    }
+    changed = true;
+  }
+  // The same news often comes twice, as an answer and over the live connection. The second time nothing is drawn again.
+  if (!changed) return cache;
+  return { ...cache, jobs: gone.size > 0 ? jobs.filter(({ id }) => !gone.has(id)) : jobs, removed };
 }
+
+export const applySearch = (cache: JobCache, { version, search }: SearchUpdate): JobCache =>
+  version > cache.searchVersion ? { ...cache, search, searchVersion: version } : cache;
 
 /** A whole list arrived: take it, but keep changes made after it. */
 export function mergeList(current: JobCache | undefined, incoming: JobList): JobCache {
-  if (!current) return { ...incoming, removed: {} };
+  const fresh: JobCache = { ...incoming, removed: {}, searchVersion: incoming.version };
+  if (!current) return fresh;
   if (incoming.version < current.version) return current;
   const removed = Object.fromEntries(Object.entries(current.removed).filter(([, version]) => version > incoming.version));
-  const base: JobCache = { ...incoming, jobs: incoming.jobs.filter((job) => !(job.id in removed)), removed };
+  const base: JobCache = { ...fresh, jobs: incoming.jobs.filter((job) => !(job.id in removed)), removed };
   const newer: Job[] = current.jobs.filter((job) => job.version > incoming.version);
-  return applyChange(base, { version: incoming.version, jobs: newer, removed: [] });
+  return applySearch(applyChange(base, { version: incoming.version, jobs: newer, removed: [] }), {
+    version: current.searchVersion,
+    search: current.search,
+  });
 }

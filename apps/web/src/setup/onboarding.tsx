@@ -1,3 +1,4 @@
+import { Logo } from "../app/logo";
 import {
   Button,
   Combobox,
@@ -128,8 +129,8 @@ export function Onboarding({
 
   return (
     <main data-setup className="grid min-h-dvh content-start justify-items-center gap-group p-page">
-      <div data-grey-page className="w-full max-w-4xl text-base font-semibold text-ink">
-        Job match
+      <div data-grey-page className="w-full max-w-4xl">
+        <Logo />
       </div>
       {step === 1 && (
         <OnboardingStep

@@ -6,7 +6,7 @@ import { createApp } from "./app.ts";
 import { JobWorkspace } from "./workspace.ts";
 
 const port = Number(process.env["PORT"] ?? 8788);
-const app = createApp(new JobWorkspace({ delayMs: Number(process.env["DELAY_MS"] ?? 1800) }));
+const app = createApp(new JobWorkspace({ delayMs: Number(process.env["DELAY_MS"] ?? 1800) }), { qaTools: process.env["QA_TOOLS"] === "1" });
 
 // After `pnpm build`, this one server runs the whole app. In development Vite serves the web part.
 const web = fileURLToPath(new URL("../../web/dist", import.meta.url));

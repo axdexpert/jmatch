@@ -58,14 +58,36 @@ export const JobSchema = z
   .openapi("Job");
 
 export const SearchSchema = z
-  .object({ running: z.boolean(), /** The jobs the last search added. */ found: z.array(z.string()) })
+  .object({
+    running: z.boolean(),
+    /** How many of the postings found so far have a score. */
+    done: z.number().int(),
+    total: z.number().int(),
+    /** The jobs the last search added, once it is over. */
+    found: z.array(z.string()),
+  })
   .openapi("Search");
+export const SearchUpdateSchema = z.object({ version: z.number().int(), search: SearchSchema }).openapi("SearchUpdate");
 export const JobListSchema = z.object({ version: z.number().int(), jobs: z.array(JobSchema), search: SearchSchema }).openapi("JobList");
 
 /** What a request did. `id` undoes it, when it can be undone. */
 export const ChangeSchema = z
   .object({ id: z.string().nullable(), version: z.number().int(), jobs: z.array(JobSchema), removed: z.array(z.string()) })
   .openapi("Change");
+
+/** Everything the server says without being asked. */
+export const ServerEventSchema = z
+  .discriminatedUnion("type", [
+    ChangeSchema.omit({ id: true })
+      .extend({ type: z.literal("jobs.changed") })
+      .openapi("JobsChangedEvent"),
+    SearchUpdateSchema.extend({ type: z.literal("search.changed") }).openapi("SearchChangedEvent"),
+    /** What is on screen can't be brought up to date piece by piece: load everything again. */
+    z.object({ type: z.literal("resync") }).openapi("ResyncEvent"),
+  ])
+  .openapi("ServerEvent");
+/** `at` is when it happened, so the page can tell how far behind it is. */
+export const StreamMessageSchema = z.object({ at: time, event: ServerEventSchema }).openapi("StreamMessage");
 
 export const ResumeFileSchema = z
   .object({
@@ -124,6 +146,8 @@ export const WorkspaceSchema = z
     guide: z.boolean(),
     /** Whether there is an earlier workspace to go back to. */
     hasPrevious: z.boolean(),
+    /** Whether this server has the tools for testing bad days. */
+    qaTools: z.boolean(),
   })
   .openapi("Workspace");
 
@@ -146,6 +170,20 @@ export const PostingSchema = z
   .openapi("Posting");
 export const FinishOnboardingSchema = z.object({ alertsOn: z.boolean() }).openapi("FinishOnboarding");
 export const GuideSchema = z.object({ shown: z.boolean() }).openapi("Guide");
+
+/** Trouble to cause on purpose. */
+export const TroubleSchema = z
+  .object({
+    /** Added to every answer. */
+    slowMs: z.number().int().min(0).max(10_000),
+    /** Turns down the next change, once. */
+    refuseNext: z.boolean(),
+  })
+  .openapi("Trouble");
+export const LoadSchema = z
+  .object({ jobs: z.number().int().min(1).max(5000), perSecond: z.number().int().min(1).max(1000) })
+  .openapi("Load");
+export const DropSchema = z.object({ /** How long new connections are turned down. */ seconds: z.number().min(0).max(60) }).openapi("Drop");
 export const ProblemSchema = z.object({ message: z.string() }).openapi("Problem");
 
 export type Status = z.infer<typeof StatusSchema>;
@@ -154,6 +192,10 @@ export type TailoredResume = z.infer<typeof TailoredResumeSchema>;
 export type Job = z.infer<typeof JobSchema>;
 export type JobPatch = z.infer<typeof JobPatchSchema>;
 export type JobList = z.infer<typeof JobListSchema>;
+export type SearchUpdate = z.infer<typeof SearchUpdateSchema>;
+export type ServerEvent = z.infer<typeof ServerEventSchema>;
+export type StreamMessage = z.infer<typeof StreamMessageSchema>;
+export type Trouble = z.infer<typeof TroubleSchema>;
 export type Change = z.infer<typeof ChangeSchema>;
 export type Profile = z.infer<typeof ProfileSchema>;
 export type ProfilePatch = z.infer<typeof ProfilePatchSchema>;

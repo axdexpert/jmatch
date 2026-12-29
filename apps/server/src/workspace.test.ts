@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
+import { EventLog } from "./events.ts";
 import { RESUME } from "./sample.ts";
 import { tailorResume, unsupported } from "./tailor.ts";
 import { JobWorkspace } from "./workspace.ts";
@@ -54,7 +55,7 @@ describe("work that takes time", () => {
     space.search();
     expect(space.search().search.running).toBe(true);
     vi.advanceTimersByTime(1000);
-    expect(space.list().search).toEqual({ running: false, found: ["b1", "b2"] });
+    expect(space.list().search).toEqual({ running: false, done: 2, total: 2, found: ["b1", "b2"] });
     space.search();
     vi.advanceTimersByTime(1000);
     expect(space.list().search.found).toEqual([]);
@@ -120,5 +121,58 @@ describe("the API", () => {
     const response = await send(space, "/api/jobs/decide", { ids: ["a1", "nope"], status: "applied" });
     expect(response.status).toBe(404);
     expect(job(space, "a1")?.status).toBe("new");
+  });
+});
+
+describe("events", () => {
+  it("replays only what was missed", () => {
+    const log = new EventLog({ epoch: "e" });
+    for (let i = 0; i < 3; i++) log.publish({ type: "resync" });
+    expect(log.since("e.1").map(({ id }) => id)).toEqual(["e.2", "e.3"]);
+    expect(log.since("e.3")).toEqual([]);
+  });
+  it.each([
+    ["on the first visit", undefined],
+    ["after a restart", "old.2"],
+    ["when too much was missed", "e.1"],
+  ])("asks for everything again %s", (_, lastId) => {
+    const log = new EventLog({ epoch: "e", capacity: 2 });
+    for (let i = 0; i < 5; i++) log.publish({ type: "resync" });
+    expect(log.since(lastId).map(({ id, message }) => [id, message.event.type])).toEqual([["e.5", "resync"]]);
+  });
+  it("says each score as it is ready, then that the search is over", () => {
+    const space = sample();
+    space.search();
+    const seen: string[] = [];
+    space.events.subscribe(({ message: { event } }) => seen.push(event.type === "jobs.changed" ? `job ${event.jobs[0]?.id}` : event.type));
+    vi.advanceTimersByTime(750);
+    expect(seen[0]).toBe("job b1");
+    expect(seen).not.toContain("job b2");
+    vi.advanceTimersByTime(250);
+    expect(seen.slice(-2)).toEqual(["job b2", "search.changed"]);
+  });
+  it("scores thousands at the pace asked for", () => {
+    const space = sample();
+    const before = space.list().jobs.length;
+    space.searchMany(2000, 500);
+    vi.advanceTimersByTime(2000);
+    expect(space.list().jobs.length - before).toBe(1000);
+    vi.advanceTimersByTime(2000);
+    expect(space.list().search).toMatchObject({ running: false, done: 2000 });
+  });
+});
+
+describe("the QA switches", () => {
+  const change = (app: ReturnType<typeof createApp>) => app.request("/api/search", { method: "POST" });
+  it("refuse one change, not the one after", async () => {
+    const app = createApp(sample(), { qaTools: true });
+    const headers = { "Content-Type": "application/json" };
+    await app.request("/api/qa", { method: "PUT", headers, body: JSON.stringify({ slowMs: 0, refuseNext: true }) });
+    expect((await app.request("/api/jobs")).status).toBe(200);
+    expect((await change(app)).status).toBe(503);
+    expect((await change(app)).status).toBe(200);
+  });
+  it("aren't there unless the server is started with them", async () => {
+    expect((await createApp(sample()).request("/api/qa")).status).toBe(404);
   });
 });

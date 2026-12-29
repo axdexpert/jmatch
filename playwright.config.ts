@@ -10,6 +10,6 @@ export default defineConfig({
   webServer: Array.from({ length: WORKERS }, (_, worker) => ({
     command: "pnpm start",
     url: `http://127.0.0.1:${portFor(worker)}/api/jobs`,
-    env: { PORT: String(portFor(worker)), DELAY_MS: "600" },
+    env: { PORT: String(portFor(worker)), DELAY_MS: "600", QA_TOOLS: "1" },
   })),
 });

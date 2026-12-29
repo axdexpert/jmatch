@@ -7,6 +7,7 @@ import { useJobs, useWorkspace } from "../data/queries";
 import { type ListSearch, type ListState, type PanelTab, readList, writeList } from "../jobs/list-state";
 import {
   type Filters,
+  filterValue,
   type Group,
   groupMatches,
   isOpen,
@@ -27,12 +28,16 @@ const lastChange = (job: Job) => job.history.at(-1)?.at ?? job.addedAt;
 
 function fieldsFor(list: ListName, found: Job[], filters: Filters): FilterFieldDef[] {
   // Each value says how many jobs it would show together with the other filters.
-  const options = (field: string, values: [string, string][]) =>
-    values.map(([value, label]) => ({
-      value,
-      label,
-      count: found.filter((job) => matchesFilters(job, filters, field) && matchesFilters(job, { [field]: [value] })).length,
-    }));
+  // Counted in one pass for each filter: this runs again with every score that comes in.
+  const options = (field: string, values: [string, string][]) => {
+    const counts = new Map<string, number>();
+    for (const job of found) {
+      if (!matchesFilters(job, filters, field)) continue;
+      const value = filterValue(job, field);
+      counts.set(value, (counts.get(value) ?? 0) + 1);
+    }
+    return values.map(([value, label]) => ({ value, label, count: counts.get(value) ?? 0 }));
+  };
   return [
     {
       id: "status",
@@ -92,6 +97,7 @@ export function useList(name: ListName) {
       : groupMatches(visible).map((group) => ({ ...group, jobs: sortJobs(group.jobs, state.sort) }));
   const shown = groups.flatMap((group) => group.jobs);
   const job = shown.find(({ id }) => id === jobId);
+  const shownIds = new Set(shown.map(({ id }) => id));
 
   const goTo = (next: ListSearch, replace: boolean) => void navigate({ to: LIST_PATH[name], search: next, replace });
   // Changing what the list shows drops the open job and the selection, so an action never touches a job that is out of sight.
@@ -125,7 +131,7 @@ export function useList(name: ListName) {
     tab: search.tab ?? "fit",
     /** The state to come back to. */
     search: writeList(state),
-    checked: checked.filter((id) => shown.some((other) => other.id === id)),
+    checked: checked.filter((id) => shownIds.has(id)),
     // The panel and the selection never compete for the same keys: starting one ends the other.
     check: (ids: string[]) => {
       setChecked(ids);

@@ -14,10 +14,12 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "e2e": "pnpm --filter @job-match/web exec vite build --logLevel warn && playwright test",
+    "load": "pnpm --filter @job-match/web exec vite build --logLevel error && node e2e/load.mjs",
     "build": "pnpm --filter @job-match/web build",
     "check:ui": "twoux check apps/web/src"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.66.1",
     "prettier": "^3.10.3",
     "twoux": "0.2.0"

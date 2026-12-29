@@ -62,6 +62,8 @@
 
 /* Lists sit on white, against the sidebar's grey. Pages made of cards sit on an off-white, so the cards stand out. */
 main {
+  /* use-virtual-rows.ts keeps the list still while jobs come in. The browser trying as well would move it twice. */
+  overflow-anchor: none;
   --sp-page: 12px;
   --spacing-page: 12px;
   background: var(--color-surface);

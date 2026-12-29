@@ -29,17 +29,20 @@ import {
   useRowKeyboard,
 } from "@twoux/ui";
 import { Check, ChevronDown, CircleSlash, Download, Ellipsis, ExternalLink, FileText, PanelRightOpen, Trash2, Undo2 } from "lucide-react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { useKeys } from "../app/keyboard";
 import { Picker, useMedia } from "../lib/shared";
 import { DownloadItems } from "./download";
 import { GROUP_BAND, GroupIcon, Score, StatusLabel } from "./marks";
 import { type Group, isUndecided, type Job, nextSort, plural, postingLabel, type Sort, STATUS_OPTIONS, type Status } from "./model";
 import { Place } from "./place";
+import { useRowInView, useVirtualRows } from "./use-virtual-rows";
 
 type Props = {
   label: string;
   groups: Group[];
+  /** Changes when the list is sorted or filtered another way, not when jobs come and go. */
+  order: string;
   selected: string | null;
   onOpen: (id: string) => void;
   tracker?: boolean;
@@ -133,7 +136,10 @@ function RowMenu({
   );
 }
 
-export function JobTable({ label, groups, selected, onOpen, tracker, sort, onSort, checked, onCheck, actions, hrefOf }: Props) {
+type Line = { key: string; group: Group & { id: Exclude<Group["id"], "all"> } } | { key: string; job: Job; index: number };
+const isJobKey = (key: string) => key.startsWith("job:");
+
+export function JobTable({ label, groups, order, selected, onOpen, tracker, sort, onSort, checked, onCheck, actions, hrefOf }: Props) {
   const jobs = groups.flatMap((g) => g.jobs);
   // ⇧J calls this twice in one keypress, so each call builds on the one before it.
   const latest = useRef(checked);
@@ -158,7 +164,8 @@ export function JobTable({ label, groups, selected, onOpen, tracker, sort, onSor
   const [confirm, setConfirm] = useState(false);
   const n = checked.length;
   const remove = () => (n > 1 ? setConfirm(true) : actions.remove(checked));
-  const untailored = jobs.filter((j) => checked.includes(j.id) && !j.resume).map((j) => j.id);
+  const checkedIds = new Set(checked);
+  const untailored = jobs.filter((j) => checkedIds.has(j.id) && !j.resume).map((j) => j.id);
   const tailorAction: BulkAction = {
     label: n === 1 ? "Tailor resume" : "Tailor resumes",
     icon: <FileText />,
@@ -182,14 +189,36 @@ export function JobTable({ label, groups, selected, onOpen, tracker, sort, onSor
   const ownPlace = useMedia("(min-width: 1200px)") && !selected;
   const at = jobs.findIndex((j) => j.id === selected);
 
+  // Headings and jobs in one run, which is what is scrolled through.
+  const lines: Line[] = [];
+  let index = 0;
+  for (const group of groups) {
+    if (group.id !== "all") lines.push({ key: `group:${group.id}`, group: { ...group, id: group.id } });
+    for (const job of group.jobs) lines.push({ key: `job:${job.id}`, job, index: index++ });
+  }
+  const allKeys = lines.map(({ key }) => key).join(" ");
+  const lineKeys = useMemo(() => allKeys.split(" "), [allKeys]);
+  const root = useRef<HTMLDivElement>(null);
+  const virtual = useVirtualRows({ root, keys: lineKeys, isAnchor: isJobKey, rowHeight: ownPlace ? 36 : ownCompany ? 47 : 45, order });
+  const focusedJob = jobs[keys.focused];
+
   // The open job and the focused row are the same row, whichever one moved.
   useEffect(() => {
     if (at >= 0) keys.setFocused(at);
   }, [selected, at]);
+  const focusedId = useRef<string | undefined>(undefined);
   useEffect(() => {
     const j = jobs[keys.focused];
+    focusedId.current = j?.id;
     if (selected && j && j.id !== selected) onOpen(j.id);
   }, [keys.focused]);
+  // Focus is a position, and jobs coming in move the positions. It stays with the job.
+  useEffect(() => {
+    const moved = jobs.findIndex(({ id }) => id === focusedId.current);
+    if (moved >= 0) keys.setFocused(moved);
+    else focusedId.current = jobs[keys.focused]?.id;
+  }, [lineKeys]);
+  useRowInView(virtual, lineKeys, at >= 0 ? `job:${selected}` : focusedJob && `job:${focusedJob.id}`);
 
   // The arrows, J and K start the list from anywhere on the page; from then on the list and the panel handle them.
   const start = (key: string) => () => {
@@ -201,11 +230,16 @@ export function JobTable({ label, groups, selected, onOpen, tracker, sort, onSor
   useKeys({ J: start("j"), K: start("k"), ARROWDOWN: start("j"), ARROWUP: start("k") });
 
   const cols = 4 + (ownCompany ? 1 : 0) + (ownPlace ? 1 : 0) + (tracker ? (roomy ? 1 : 0) + (full ? 1 : 0) : full ? 2 : 0);
-  const row = (j: Job, i: number) => (
+  const row = (j: Job, i: number, line: number) => (
     <TableRow
       key={j.id}
       {...keys.rowProps(i)}
-      data-state={selected === j.id || checked.includes(j.id) ? "selected" : undefined}
+      // Without it TwoUX leaves scrolling to this table, which knows about the rows that aren't drawn.
+      data-row-index={undefined}
+      ref={virtual.measureElement}
+      data-index={line}
+      aria-rowindex={line + 2}
+      data-state={selected === j.id || checkedIds.has(j.id) ? "selected" : undefined}
       onClick={(e) => {
         if (!(e.target as HTMLElement).closest("a, button, [role=listbox], [role=option], [role=menu], [data-own-click]")) onOpen(j.id);
       }}
@@ -214,7 +248,7 @@ export function JobTable({ label, groups, selected, onOpen, tracker, sort, onSor
       <TableCell data-own-click className="w-9">
         <Checkbox
           aria-label={`Select ${j.title} at ${j.company}`}
-          checked={checked.includes(j.id)}
+          checked={checkedIds.has(j.id)}
           onCheckedChange={(v) => toggle(j.id, v === true)}
         />
       </TableCell>
@@ -293,14 +327,22 @@ export function JobTable({ label, groups, selected, onOpen, tracker, sort, onSor
   );
   // Matches come best score first until another column is chosen. Its groups keep their order; sorting works inside each one.
   const now = sort ?? (tracker ? null : { by: "score", dir: "desc" as const });
-  const head = (by: string, name: string) => (
-    <TableSortHead sorted={now?.by === by ? now.dir : false} onSort={() => onSort(nextSort(now, by))}>
+  const head = (by: string, name: string, width?: string) => (
+    <TableSortHead className={width} sorted={now?.by === by ? now.dir : false} onSort={() => onSort(nextSort(now, by))}>
       {name}
     </TableSortHead>
   );
-  let i = 0;
+  const drawn = virtual.getVirtualItems();
+  const above = (drawn[0]?.start ?? 0) - (drawn[0] ? virtual.options.scrollMargin : 0);
+  const below = virtual.getTotalSize() + virtual.options.scrollMargin - (drawn.at(-1)?.end ?? virtual.options.scrollMargin);
+  const space = (height: number) =>
+    height > 0 && (
+      <tr aria-hidden="true" style={{ "--h": `${height}px` } as CSSProperties} className="h-(--h)">
+        <td colSpan={cols} className="p-0" />
+      </tr>
+    );
   return (
-    <div data-full-width className="border-b border-line">
+    <div ref={root} data-full-width className="border-b border-line">
       <BulkActionBar count={n} noun={n === 1 ? "job" : "jobs"} onClear={() => onCheck([])} actions={bulk} className="px-page">
         {tracker && (
           <DropdownMenu>
@@ -320,48 +362,50 @@ export function JobTable({ label, groups, selected, onOpen, tracker, sort, onSor
           </DropdownMenu>
         )}
       </BulkActionBar>
-      <div className="overflow-x-auto">
-        <Table aria-label={label}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>
-                <Checkbox
-                  aria-label="Select all jobs"
-                  checked={n > 0 && n === jobs.length ? true : n > 0 ? "indeterminate" : false}
-                  onCheckedChange={(v) => onCheck(v ? jobs.map((j) => j.id) : [])}
-                />
-              </TableHead>
-              {head("score", "Score")}
-              {head("title", "Job")}
-              {ownCompany && head("company", "Company")}
-              {ownPlace && head("place", "Place")}
-              {tracker && roomy && head("status", "Status")}
-              {tracker && full && head("applied", "Applied")}
-              {!tracker && full && (
-                <>
-                  {head("pay", "Pay")}
-                  {head("found", "Found")}
-                </>
-              )}
-              <TableHead>
-                <span className="sr-only">Actions</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody {...keys.bodyProps}>
-            {groups.map((g) => (
-              <Fragment key={g.id}>
-                {g.id !== "all" && (
-                  <TableGroupRow label={g.label} count={g.jobs.length} colSpan={cols} className={GROUP_BAND[g.id]}>
-                    <GroupIcon id={g.id} />
-                  </TableGroupRow>
-                )}
-                {g.jobs.map((j) => row(j, i++))}
-              </Fragment>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      {/* Fixed columns: sized by what is in them, they would shift as rows scroll in. Nothing sticks out sideways, so the header can stick to the page. */}
+      <Table aria-label={label} aria-rowcount={lines.length + 1} className="table-fixed" containerClassName="overflow-x-visible">
+        <TableHeader>
+          <TableRow>
+            <TableHead className="w-9">
+              <Checkbox
+                aria-label="Select all jobs"
+                checked={n > 0 && n === jobs.length ? true : n > 0 ? "indeterminate" : false}
+                onCheckedChange={(v) => onCheck(v ? jobs.map((j) => j.id) : [])}
+              />
+            </TableHead>
+            {head("score", "Score", "w-22")}
+            {head("title", "Job")}
+            {ownCompany && head("company", "Company", "w-48")}
+            {ownPlace && head("place", "Place", "w-44")}
+            {tracker && roomy && head("status", "Status", "w-48")}
+            {tracker && full && head("applied", "Applied", "w-32")}
+            {!tracker && full && (
+              <>
+                {head("pay", "Pay", "w-48")}
+                {head("found", "Found", "w-24")}
+              </>
+            )}
+            <TableHead className="w-14">
+              <span className="sr-only">Actions</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody {...keys.bodyProps}>
+          {space(above)}
+          {drawn.map(({ index }) => {
+            const line = lines[index];
+            if (!line) return null;
+            if ("job" in line) return row(line.job, line.index, index);
+            const { id, label, jobs } = line.group;
+            return (
+              <TableGroupRow key={line.key} label={label} count={jobs.length} colSpan={cols} className={GROUP_BAND[id]}>
+                <GroupIcon id={id} />
+              </TableGroupRow>
+            );
+          })}
+          {space(below)}
+        </TableBody>
+      </Table>
       <AlertDialog open={confirm} onOpenChange={setConfirm}>
         <AlertDialogContent>
           <AlertDialogHeader>

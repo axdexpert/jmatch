@@ -1,3 +1,4 @@
+import { EventLog } from "./events.ts";
 import { BLANK_PROFILE, JOBS, LATER, PAST, PASTED, PROFILE, RESUME, type Sample, toJob, VIEWS } from "./sample.ts";
 import type {
   Change,
@@ -9,10 +10,12 @@ import type {
   Posting,
   Profile,
   ProfilePatch,
+  SearchUpdate,
   Status,
   Views,
   Workspace,
 } from "./schema.ts";
+import { manyPostings } from "./sample-many.ts";
 import { tailorResume } from "./tailor.ts";
 
 export class NotFoundError extends Error {}
@@ -25,15 +28,21 @@ type Space = {
   jobs: Map<string, Job>;
   search: JobList["search"];
 };
+/** What the server knows besides the jobs. */
+type Settings = Omit<Workspace, "qaTools">;
 type Undo = { type: "status"; before: Pick<Job, "id" | "status" | "appliedAt" | "history">[] } | { type: "remove"; jobs: Job[] };
 
 const MAX_UNDO = 50;
+const PROGRESS_MS = 250;
+const IDLE: JobList["search"] = { running: false, done: 0, total: 0, found: [] };
 
 /**
  * Everything one person has. Searching, scoring and tailoring are scripted, but they take time
  * and report progress as the real ones would. Kept in memory: a restart starts again.
  */
 export class JobWorkspace {
+  /** What happened, for every open page. */
+  readonly events = new EventLog();
   readonly #delayMs: number;
   #space: Space;
   #previous: Space | null = null;
@@ -46,7 +55,7 @@ export class JobWorkspace {
     this.#space = this.#newUser();
   }
 
-  workspace(): Workspace {
+  workspace(): Settings {
     const { profile, views, onboarding, guide } = this.#space;
     return { profile, views, onboarding, guide, hasPrevious: this.#previous !== null };
   }
@@ -121,26 +130,56 @@ export class JobWorkspace {
     this.#later((space) => {
       for (const { id } of started) {
         const job = space.jobs.get(id);
-        if (job?.tailoring) this.#save({ ...job, tailoring: false, resume: tailorResume(job) });
+        if (job?.tailoring) this.#change(null, [this.#save({ ...job, tailoring: false, resume: tailorResume(job) })]);
       }
     });
     return this.#change(null, started);
   }
 
   /** Starts a search and returns at once. The first one finds the open sample jobs, the next one the later ones. */
-  search(): JobList {
-    if (!this.#space.search.running) {
-      this.#version++;
-      this.#space.search = { running: true, found: [] };
-      this.#later((space) => {
-        const fresh = space.jobs.size === 0 ? JOBS.slice(0, 5).map(({ history: _, ...job }): Sample => ({ ...job, ago: 0 })) : LATER;
-        const added = fresh.filter(({ id }) => !space.jobs.has(id));
-        for (const sample of added) this.#save(toJob(sample));
-        this.#version++;
-        space.search = { running: false, found: added.map(({ id }) => id) };
-      });
-    }
-    return this.list();
+  search(): SearchUpdate {
+    const { jobs } = this.#space;
+    const postings = jobs.size === 0 ? JOBS.slice(0, 5).map(({ history: _, ...job }): Sample => ({ ...job, ago: 0 })) : LATER;
+    const fresh = postings.filter(({ id }) => !jobs.has(id));
+    // Finding them takes half the time, then they are scored one by one.
+    return this.#score(fresh, (i) => this.#delayMs * (0.5 + (0.5 * (i + 1)) / fresh.length));
+  }
+
+  /** A search that finds as much as you like, to see how the page copes. */
+  searchMany(count: number, perSecond: number): SearchUpdate {
+    const batch = this.#nextId++;
+    return this.#score(manyPostings(count, `q${batch}`), (i) => ((i + 1) * 1000) / perSecond);
+  }
+
+  /** Scores postings one by one and tells every page about each. `dueMs` says when each score is ready. */
+  #score(postings: Sample[], dueMs: (index: number) => number): SearchUpdate {
+    if (this.#space.search.running) return { version: this.#version, search: this.#space.search };
+    const start = Date.now();
+    const found: string[] = [];
+    let told = start;
+    const step = (space: Space) => {
+      const now = Date.now();
+      for (let next = postings[found.length]; next && dueMs(found.length) <= now - start; next = postings[found.length]) {
+        found.push(next.id);
+        this.#change(null, [this.#save(toJob(next))]);
+      }
+      if (found.length === postings.length)
+        return void this.#setSearch(space, { running: false, done: found.length, total: found.length, found });
+      if (now - told >= PROGRESS_MS) {
+        told = now;
+        this.#setSearch(space, { running: true, done: found.length, total: postings.length, found: [] });
+      }
+      this.#later(step, dueMs(found.length) - (now - start));
+    };
+    this.#later(step, postings.length > 0 ? dueMs(0) : this.#delayMs);
+    return this.#setSearch(this.#space, { running: true, done: 0, total: postings.length, found: [] });
+  }
+
+  #setSearch(space: Space, search: JobList["search"]): SearchUpdate {
+    space.search = search;
+    const update = { version: ++this.#version, search };
+    this.events.publish({ type: "search.changed", ...update });
+    return update;
   }
 
   /** Scores a posting someone pasted. Closing the dialog cancels the request, and then nothing is added. */
@@ -155,26 +194,27 @@ export class JobWorkspace {
 
   // Settings
 
-  updateProfile(patch: ProfilePatch): Workspace {
+  updateProfile(patch: ProfilePatch): Settings {
     this.#space.profile = { ...this.#space.profile, ...patch };
     return this.workspace();
   }
 
-  updateViews(list: ListName, views: Views): Workspace {
+  updateViews(list: ListName, views: Views): Settings {
     this.#space.views = { ...this.#space.views, [list]: views };
     return this.workspace();
   }
 
-  showGuide(shown: boolean): Workspace {
+  showGuide(shown: boolean): Settings {
     this.#space.guide = shown;
     return this.workspace();
   }
 
-  finishOnboarding(alertsOn: boolean): Workspace {
+  finishOnboarding(alertsOn: boolean): Settings {
     this.#space.profile = { ...this.#space.profile, alertsOn };
     this.#space.onboarding = false;
     this.#space.guide = true;
     this.search();
+    this.events.publish({ type: "resync" });
     return this.workspace();
   }
 
@@ -184,39 +224,40 @@ export class JobWorkspace {
 
   // Whole workspaces
 
-  startAsNewUser(): Workspace {
+  startAsNewUser(): Settings {
     return this.#swap(this.#newUser(), this.#space);
   }
 
-  useSampleData(): Workspace {
+  useSampleData(): Settings {
     // Leaving set-up for the sample is not something to go back to.
     return this.#swap(this.#sample(), this.#space.onboarding ? null : this.#space);
   }
 
-  restorePrevious(): Workspace {
+  restorePrevious(): Settings {
     if (!this.#previous) throw new NotFoundError("There is nothing to go back to.");
     return this.#swap(this.#previous, null);
   }
 
-  #swap(space: Space, previous: Space | null): Workspace {
+  #swap(space: Space, previous: Space | null): Settings {
     this.#undo.clear();
     this.#previous = previous;
     this.#space = space;
     // Timers belong to the workspace they started in, so work they never finished is over.
-    space.search = { running: false, found: [] };
+    space.search = IDLE;
     // New versions for every job, so nothing cached from the other workspace counts as newer.
     for (const job of space.jobs.values()) this.#save({ ...job, tailoring: false });
     this.#version++;
+    this.events.publish({ type: "resync" });
     return this.workspace();
   }
 
   #newUser(): Space {
-    return { profile: BLANK_PROFILE, views: VIEWS, onboarding: true, guide: false, jobs: new Map(), search: { running: false, found: [] } };
+    return { profile: BLANK_PROFILE, views: VIEWS, onboarding: true, guide: false, jobs: new Map(), search: IDLE };
   }
 
   #sample(): Space {
     const jobs = [...JOBS, ...PAST].map((sample): [string, Job] => [sample.id, { ...toJob(sample), version: 0 }]);
-    return { profile: PROFILE, views: VIEWS, onboarding: false, guide: false, jobs: new Map(jobs), search: { running: false, found: [] } };
+    return { profile: PROFILE, views: VIEWS, onboarding: false, guide: false, jobs: new Map(jobs), search: IDLE };
   }
 
   #save(job: Omit<Job, "version">): Job {
@@ -233,8 +274,11 @@ export class JobWorkspace {
     });
   }
 
+  /** Answers the request, and tells every other page the same. */
   #change(id: string | null, jobs: Job[], removed: string[] = []): Change {
-    return { id, version: this.#version, jobs, removed };
+    const change = { version: this.#version, jobs, removed };
+    if (jobs.length > 0 || removed.length > 0) this.events.publish({ type: "jobs.changed", ...change });
+    return { id, ...change };
   }
 
   #remember(undo: Undo): string {
@@ -246,10 +290,10 @@ export class JobWorkspace {
   }
 
   /** Runs after the scripted delay, unless the workspace was swapped meanwhile. */
-  #later(run: (space: Space) => void): void {
+  #later(run: (space: Space) => void, delayMs = this.#delayMs): void {
     const space = this.#space;
     setTimeout(() => {
       if (space === this.#space) run(space);
-    }, this.#delayMs);
+    }, delayMs);
   }
 }

@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { decideJobs, editJob, finishOnboarding, getExample, getWorkspace, listJobs, type Options, removeJobs, restorePrevious, scorePosting, showGuide, startAsNewUser, startSearch, tailorResumes, undoChange, updateProfile, updateViews, useSampleData } from '../sdk.gen';
-import type { DecideJobsData, DecideJobsError, DecideJobsResponse, EditJobData, EditJobError, EditJobResponse, FinishOnboardingData, FinishOnboardingError, FinishOnboardingResponse, GetExampleData, GetExampleResponse, GetWorkspaceData, GetWorkspaceError, GetWorkspaceResponse, ListJobsData, ListJobsResponse, RemoveJobsData, RemoveJobsError, RemoveJobsResponse, RestorePreviousData, RestorePreviousError, RestorePreviousResponse, ScorePostingData, ScorePostingError, ScorePostingResponse, ShowGuideData, ShowGuideError, ShowGuideResponse, StartAsNewUserData, StartAsNewUserError, StartAsNewUserResponse, StartSearchData, StartSearchResponse, TailorResumesData, TailorResumesError, TailorResumesResponse, UndoChangeData, UndoChangeError, UndoChangeResponse, UpdateProfileData, UpdateProfileError, UpdateProfileResponse, UpdateViewsData, UpdateViewsError, UpdateViewsResponse, UseSampleDataData, UseSampleDataError, UseSampleDataResponse } from '../types.gen';
+import { causeTrouble, decideJobs, dropConnections, editJob, findManyJobs, finishOnboarding, getExample, getTrouble, getWorkspace, listJobs, type Options, removeJobs, restorePrevious, scorePosting, showGuide, startAsNewUser, startSearch, tailorResumes, undoChange, updateProfile, updateViews, useSampleData } from '../sdk.gen';
+import type { CauseTroubleData, CauseTroubleError, CauseTroubleResponse, DecideJobsData, DecideJobsError, DecideJobsResponse, DropConnectionsData, DropConnectionsError, DropConnectionsResponse, EditJobData, EditJobError, EditJobResponse, FindManyJobsData, FindManyJobsError, FindManyJobsResponse, FinishOnboardingData, FinishOnboardingError, FinishOnboardingResponse, GetExampleData, GetExampleResponse, GetTroubleData, GetTroubleResponse, GetWorkspaceData, GetWorkspaceError, GetWorkspaceResponse, ListJobsData, ListJobsResponse, RemoveJobsData, RemoveJobsError, RemoveJobsResponse, RestorePreviousData, RestorePreviousError, RestorePreviousResponse, ScorePostingData, ScorePostingError, ScorePostingResponse, ShowGuideData, ShowGuideError, ShowGuideResponse, StartAsNewUserData, StartAsNewUserError, StartAsNewUserResponse, StartSearchData, StartSearchResponse, TailorResumesData, TailorResumesError, TailorResumesResponse, UndoChangeData, UndoChangeError, UndoChangeResponse, UpdateProfileData, UpdateProfileError, UpdateProfileResponse, UpdateViewsData, UpdateViewsError, UpdateViewsResponse, UseSampleDataData, UseSampleDataError, UseSampleDataResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -270,6 +270,63 @@ export const restorePreviousMutation = (options?: Partial<Options<RestorePreviou
     const mutationOptions: UseMutationOptions<RestorePreviousResponse, RestorePreviousError, Options<RestorePreviousData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await restorePrevious({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getTroubleQueryKey = (options?: Options<GetTroubleData>) => createQueryKey('getTrouble', options);
+
+export const getTroubleOptions = (options?: Options<GetTroubleData>) => queryOptions<GetTroubleResponse, DefaultError, GetTroubleResponse, ReturnType<typeof getTroubleQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getTrouble({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getTroubleQueryKey(options)
+});
+
+export const causeTroubleMutation = (options?: Partial<Options<CauseTroubleData>>): UseMutationOptions<CauseTroubleResponse, CauseTroubleError, Options<CauseTroubleData>> => {
+    const mutationOptions: UseMutationOptions<CauseTroubleResponse, CauseTroubleError, Options<CauseTroubleData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await causeTrouble({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const findManyJobsMutation = (options?: Partial<Options<FindManyJobsData>>): UseMutationOptions<FindManyJobsResponse, FindManyJobsError, Options<FindManyJobsData>> => {
+    const mutationOptions: UseMutationOptions<FindManyJobsResponse, FindManyJobsError, Options<FindManyJobsData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await findManyJobs({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const dropConnectionsMutation = (options?: Partial<Options<DropConnectionsData>>): UseMutationOptions<DropConnectionsResponse, DropConnectionsError, Options<DropConnectionsData>> => {
+    const mutationOptions: UseMutationOptions<DropConnectionsResponse, DropConnectionsError, Options<DropConnectionsData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await dropConnections({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

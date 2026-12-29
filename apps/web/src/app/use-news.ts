@@ -14,7 +14,8 @@ export function useNews(matches: Pick<List, "name" | "state" | "showAll">): void
     before.current = { searching: search.running, tailoring: jobs.filter((job) => job.tailoring).map((job) => job.id) };
 
     if (searching && !search.running) {
-      const found = jobs.filter((job) => search.found.includes(job.id));
+      const ids = new Set(search.found);
+      const found = jobs.filter((job) => ids.has(job.id));
       const { filters, query } = matches.state;
       const hidden =
         matches.name === "matches" ? found.filter((job) => !matchesFilters(job, filters) || !matchesSearch(job, query)).length : 0;

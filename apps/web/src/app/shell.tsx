@@ -20,6 +20,7 @@ import {
   ChartColumn,
   Download,
   FileSearch,
+  FlaskConical,
   Keyboard,
   ListChecks,
   Plus,
@@ -35,6 +36,7 @@ import type { Change, ListName } from "../api";
 import { useJobActions, useSettingsActions, useWorkspaceSwap } from "../data/actions";
 import { useJobs, useWorkspace } from "../data/queries";
 import { exportCsv } from "../jobs/export-csv";
+import { QaPage } from "../qa/qa-page";
 import { InsightsPage } from "../jobs/insights-page";
 import { JobPanel } from "../jobs/job-panel";
 import { type JobActions, JobTable } from "../jobs/job-table";
@@ -48,8 +50,10 @@ import { FREQUENCIES } from "../setup/answers";
 import { type SettingsForm, useProfileDraft } from "../setup/draft";
 import { ProfilePage } from "../setup/profile-page";
 import { type Command, CommandMenu } from "./command-menu";
+import { ConnectionNotice } from "./connection-notice";
 import { FailureNotice } from "./failure-notice";
 import { GO, Shortcuts, useKeys } from "./keyboard";
+import { Logo } from "./logo";
 import { isList, JOB_PATH, LIST_PATH, type Page, pageOf } from "./navigation";
 import { ShortcutPopover } from "./shortcut-popover";
 import { undoable, undoLast } from "./undo";
@@ -62,6 +66,7 @@ const ICON: Record<Page, ReactNode> = {
   insights: <ChartColumn />,
   profile: <UserRound />,
   alerts: <Bell />,
+  qa: <FlaskConical />,
 };
 /** A failed change is already on the page, through the mutation cache. */
 const ignore = () => {};
@@ -247,7 +252,7 @@ export function Shell() {
     return (
       <SidebarItem
         key={to}
-        label={GO.find((g) => g.page === to)?.label ?? to}
+        label={GO.find((g) => g.page === to)?.label ?? "QA tools"}
         icon={ICON[to]}
         count={count}
         current={page === to}
@@ -272,7 +277,9 @@ export function Shell() {
         <AppShell
           sidebar={
             <>
-              <div className="px-inline pt-tight text-base font-semibold text-ink">Job match</div>
+              <div className="px-inline pt-tight">
+                <Logo />
+              </div>
               {sidebarShown && (
                 <Button variant="outline" size="sm" shortcut="⌘K" data-shows-key className="w-full" onClick={() => setMenuOpen(true)}>
                   <Search />
@@ -292,6 +299,7 @@ export function Shell() {
                 )}
                 <SidebarSection title="This demo">
                   {[
+                    workspace.qaTools && link("qa"),
                     <SidebarItem key="new" label="Start as a new user" icon={<UserPlus />} onClick={startAsNewUser} />,
                     <SidebarItem key="sample" label="Restore sample data" icon={<RotateCcw />} onClick={restoreSample} />,
                   ]}
@@ -314,7 +322,9 @@ export function Shell() {
           topBar={
             sidebarShown ? undefined : (
               <div className="flex min-w-0 flex-1 items-center gap-inline">
-                <span className="min-w-0 flex-1 truncate text-base font-semibold text-ink">Job match</span>
+                <div className="min-w-0 flex-1">
+                  <Logo className="h-6" />
+                </div>
                 <Button variant="ghost" size="icon-sm" shortcut="⌘K" aria-label="Search" onClick={() => setMenuOpen(true)}>
                   <Search />
                 </Button>
@@ -339,6 +349,7 @@ export function Shell() {
             )
           }
         >
+          <ConnectionNotice />
           <FailureNotice />
           <Outlet />
         </AppShell>
@@ -362,6 +373,7 @@ export function ListRoute() {
   const { list, actions, searching, checkForJobs, addJob, go, searchBox, moved } = useShell();
   const router = useRouter();
   const { profile } = useWorkspace();
+  const { done, total } = useJobs().search;
   const tracker = list.name === "tracker";
   const tools = (
     <ListTools
@@ -411,7 +423,11 @@ export function ListRoute() {
           title="Matches"
           tabs={tools}
           titleAddon={
-            list.job && profile.alertsOn ? undefined : (
+            searching && total > 0 ? (
+              <Badge variant="secondary">
+                Scored {done.toLocaleString("en-GB")} of {total.toLocaleString("en-GB")}
+              </Badge>
+            ) : list.job && profile.alertsOn ? undefined : (
               <Badge variant={profile.alertsOn ? "success" : "warning"} dot>
                 {profile.alertsOn ? `Checked ${FREQUENCIES[profile.frequency].label}` : "Alerts are off"}
               </Badge>
@@ -438,6 +454,7 @@ export function ListRoute() {
             tracker={tracker}
             label={tracker ? "Tracked jobs" : "Matches"}
             groups={list.groups}
+            order={JSON.stringify(list.search)}
             sort={list.state.sort}
             onSort={list.setSort}
             selected={list.job?.id ?? null}
@@ -513,6 +530,20 @@ export function InsightsRoute() {
         }
       />
       <InsightsPage jobs={jobs} onOpen={(job) => openJob(job)} onAdd={() => addJob("tracker")} />
+    </>
+  );
+}
+
+export function QaRoute() {
+  const { moved } = useShell();
+  return (
+    <>
+      <PageHeader
+        focusOnMount={moved}
+        title="QA tools"
+        titleAddon={<Subtitle>Cause trouble on purpose, and see how the app copes</Subtitle>}
+      />
+      <QaPage />
     </>
   );
 }

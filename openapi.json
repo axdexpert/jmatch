@@ -256,6 +256,12 @@
           "running": {
             "type": "boolean"
           },
+          "done": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
           "found": {
             "type": "array",
             "items": {
@@ -265,6 +271,8 @@
         },
         "required": [
           "running",
+          "done",
+          "total",
           "found"
         ]
       },
@@ -395,6 +403,124 @@
           "ids"
         ]
       },
+      "SearchUpdate": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "search": {
+            "$ref": "#/components/schemas/Search"
+          }
+        },
+        "required": [
+          "version",
+          "search"
+        ]
+      },
+      "StreamMessage": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "integer"
+          },
+          "event": {
+            "$ref": "#/components/schemas/ServerEvent"
+          }
+        },
+        "required": [
+          "at",
+          "event"
+        ]
+      },
+      "ServerEvent": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/JobsChangedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/SearchChangedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ResyncEvent"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "jobs.changed": "#/components/schemas/JobsChangedEvent",
+            "search.changed": "#/components/schemas/SearchChangedEvent",
+            "resync": "#/components/schemas/ResyncEvent"
+          }
+        }
+      },
+      "JobsChangedEvent": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            }
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "jobs.changed"
+            ]
+          }
+        },
+        "required": [
+          "version",
+          "jobs",
+          "removed",
+          "type"
+        ]
+      },
+      "SearchChangedEvent": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SearchUpdate"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "search.changed"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          }
+        ]
+      },
+      "ResyncEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "resync"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
       "Workspace": {
         "type": "object",
         "properties": {
@@ -424,6 +550,9 @@
           },
           "hasPrevious": {
             "type": "boolean"
+          },
+          "qaTools": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -431,7 +560,8 @@
           "views",
           "onboarding",
           "guide",
-          "hasPrevious"
+          "hasPrevious",
+          "qaTools"
         ]
       },
       "Profile": {
@@ -783,6 +913,55 @@
         "required": [
           "alertsOn"
         ]
+      },
+      "Trouble": {
+        "type": "object",
+        "properties": {
+          "slowMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "refuseNext": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "slowMs",
+          "refuseNext"
+        ]
+      },
+      "Load": {
+        "type": "object",
+        "properties": {
+          "jobs": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5000
+          },
+          "perSecond": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        },
+        "required": [
+          "jobs",
+          "perSecond"
+        ]
+      },
+      "Drop": {
+        "type": "object",
+        "properties": {
+          "seconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 60
+          }
+        },
+        "required": [
+          "seconds"
+        ]
       }
     },
     "parameters": {}
@@ -1104,7 +1283,45 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/JobList"
+                  "$ref": "#/components/schemas/SearchUpdate"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events": {
+      "get": {
+        "operationId": "streamEvents",
+        "description": "Server-sent events. Say what you saw last, and you get what came after it.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "after",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A stream of messages",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamMessage"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Live updates are off for now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1464,6 +1681,132 @@
           },
           "404": {
             "description": "It is no longer there",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/qa": {
+      "get": {
+        "operationId": "getTrouble",
+        "responses": {
+          "200": {
+            "description": "The trouble switched on now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trouble"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "causeTrouble",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Trouble"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The trouble switched on now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trouble"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/qa/load": {
+      "post": {
+        "operationId": "findManyJobs",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Load"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The jobs are coming in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchUpdate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/qa/drop": {
+      "post": {
+        "operationId": "dropConnections",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Drop"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Every live connection is cut",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Drop"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid",
             "content": {
               "application/json": {
                 "schema": {

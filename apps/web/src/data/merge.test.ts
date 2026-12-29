@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Job } from "../api";
-import { applyChange, type JobCache, mergeList } from "./merge";
+import { applyChange, applySearch, type JobCache, mergeList } from "./merge";
 
 const job = (id: string, version: number) => ({ id, version }) as Job;
-const cache = (version: number, ...jobs: Job[]): JobCache => ({ version, jobs, search: { running: false, found: [] }, removed: {} });
+const search = (done: number, running = true) => ({ running, done, total: 9, found: [] });
+const cache = (version: number, ...jobs: Job[]): JobCache => ({ version, jobs, search: search(0), searchVersion: version, removed: {} });
 const show = ({ jobs }: JobCache) => jobs.map(({ id, version }) => `${id}${version}`);
 
 describe("applyChange", () => {
@@ -22,6 +23,25 @@ describe("applyChange", () => {
   it("keeps a job whose restore arrives before its removal", () => {
     const back = applyChange(cache(5, job("a", 1)), { version: 9, jobs: [job("a", 9)], removed: [] });
     expect(show(applyChange(back, { version: 8, jobs: [], removed: ["a"] }))).toEqual(["a9"]);
+  });
+});
+
+describe("news that comes twice", () => {
+  it("changes nothing the second time, so nothing is drawn again", () => {
+    const change = { version: 8, jobs: [job("a", 7)], removed: ["b"] };
+    const once = applyChange(cache(5, job("a", 1), job("b", 2)), change);
+    expect(applyChange(once, change)).toBe(once);
+  });
+});
+
+describe("the search", () => {
+  it("never goes back", () => {
+    const now = applySearch(cache(5), { version: 9, search: search(4) });
+    expect(applySearch(now, { version: 8, search: search(3) })).toBe(now);
+  });
+  it("stays over when a list fetched before that arrives", () => {
+    const over = applySearch(cache(5), { version: 9, search: search(9, false) });
+    expect(mergeList(over, cache(7)).search.running).toBe(false);
   });
 });
 

@@ -1,7 +1,7 @@
 import type { ListName } from "../api";
 
-export type Page = ListName | "insights" | "profile" | "alerts";
-const PAGES: Page[] = ["matches", "tracker", "insights", "profile", "alerts"];
+export type Page = ListName | "insights" | "profile" | "alerts" | "qa";
+const PAGES: Page[] = ["matches", "tracker", "insights", "profile", "alerts", "qa"];
 export const pageOf = (pathname: string): Page => PAGES.find((page) => page === pathname.split("/")[1]) ?? "matches";
 
 /** Where a list and a job in it live. Written out in full so the router can check them. */

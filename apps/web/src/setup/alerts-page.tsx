@@ -50,7 +50,7 @@ export function AlertPreview({
   if (!best)
     return <p className="border-t border-line p-region text-base text-ink-2">No new matches at this score, so no alert would be sent.</p>;
   const head = `${plural(jobs.length, "new job")}, best match ${best.score}`;
-  const shown = channel === "whatsapp" ? [best] : jobs;
+  const shown = jobs.slice(0, channel === "whatsapp" ? 1 : 5);
   return (
     <article aria-label={`${CHANNEL[channel]} preview`} className="grid border-t border-line">
       <header
@@ -92,8 +92,10 @@ export function AlertPreview({
           <p className="text-ink-2">Gap: {j.gaps[0]}</p>
         </div>
       ))}
-      {channel === "whatsapp" && jobs.length > 1 && (
-        <p className="px-region py-inline text-base text-ink-2">{plural(jobs.length - 1, "more match", "more matches")} in the app.</p>
+      {jobs.length > shown.length && (
+        <p className="px-region py-inline text-base text-ink-2">
+          {plural(jobs.length - shown.length, "more match", "more matches")} in the app.
+        </p>
       )}
     </article>
   );

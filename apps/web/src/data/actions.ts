@@ -16,7 +16,7 @@ import {
 } from "../api/@tanstack/react-query.gen";
 import { forgetUndo } from "../app/undo";
 import { forgetDraft } from "../setup/draft";
-import { DECIDE, jobsQuery, REMOVE, saveChange, saveList, saveWorkspace, workspaceQuery } from "./queries";
+import { DECIDE, REMOVE, reload, saveChange, saveSearch, saveWorkspace, workspaceQuery } from "./queries";
 
 /** Changes to jobs. Every answer goes through the same version check. */
 export function useJobActions() {
@@ -26,7 +26,7 @@ export function useJobActions() {
   const remove = useMutation({ ...removeJobsMutation(), mutationKey: REMOVE, onSuccess });
   const undo = useMutation({ ...undoChangeMutation(), onSuccess });
   const tailor = useMutation({ ...tailorResumesMutation(), onSuccess });
-  const search = useMutation({ ...startSearchMutation(), onSuccess: (list) => void saveList(client, list) });
+  const search = useMutation({ ...startSearchMutation(), onSuccess: (update) => void saveSearch(client, update) });
   return {
     decide: (ids: string[], status: Status) => decide.mutateAsync({ body: { ids, status } }),
     remove: (ids: string[]) => remove.mutateAsync({ body: { ids } }),
@@ -62,12 +62,10 @@ export function useSettingsActions() {
 /** Moving to another workspace: a new one, the sample, or the one before. Nothing open, unsaved or undoable comes along. */
 export function useWorkspaceSwap() {
   const client = useQueryClient();
-  const onSuccess = async (workspace: Workspace) => {
+  const onSuccess = () => {
     forgetUndo();
     forgetDraft();
-    // The jobs first, so the page never shows the old ones in the new workspace.
-    await client.refetchQueries({ queryKey: jobsQuery.queryKey });
-    saveWorkspace(client, workspace);
+    return reload(client);
   };
   const newUser = useMutation({ ...startAsNewUserMutation(), onSuccess });
   const sample = useMutation({ ...sampleDataMutation(), onSuccess });

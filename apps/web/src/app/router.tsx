@@ -4,6 +4,7 @@ import {
   createRoute,
   createRouter,
   type ErrorComponentProps,
+  notFound,
   Outlet,
   redirect,
   type RouterHistory,
@@ -18,7 +19,7 @@ import { listSearchSchema } from "../jobs/list-state";
 import { listOf } from "../jobs/model";
 import { SetupPage } from "../setup/setup-page";
 import { JOB_PATH, LIST_PATH } from "./navigation";
-import { AlertsRoute, InsightsRoute, ListRoute, ProfileRoute, Shell } from "./shell";
+import { AlertsRoute, InsightsRoute, ListRoute, ProfileRoute, QaRoute, Shell } from "./shell";
 
 const rootRoute = createRootRouteWithContext<{ client: QueryClient }>()({ component: Outlet });
 
@@ -78,6 +79,17 @@ const trackedRoute = createRoute({
   beforeLoad: ({ context: { client }, params, cause }) => (cause === "enter" ? openInItsList(client, "tracker", params.jobId) : undefined),
 });
 
+/** Only on servers started with the QA tools. */
+const qaRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "/qa",
+  beforeLoad: async ({ context: { client } }) => {
+    const { qaTools } = await client.ensureQueryData(workspaceQuery);
+    if (!qaTools) throw notFound();
+  },
+  component: QaRoute,
+});
+
 const routeTree = rootRoute.addChildren([
   setupRoute,
   shellRoute.addChildren([
@@ -87,6 +99,7 @@ const routeTree = rootRoute.addChildren([
     createRoute({ getParentRoute: () => shellRoute, path: "/insights", component: InsightsRoute }),
     createRoute({ getParentRoute: () => shellRoute, path: "/profile", component: ProfileRoute }),
     createRoute({ getParentRoute: () => shellRoute, path: "/alerts", component: AlertsRoute }),
+    qaRoute,
   ]),
 ]);
 

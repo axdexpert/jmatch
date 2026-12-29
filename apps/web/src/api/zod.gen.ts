@@ -76,6 +76,8 @@ export const zJob = z.object({
 
 export const zSearch = z.object({
     running: z.boolean(),
+    done: z.int(),
+    total: z.int(),
     found: z.array(z.string())
 });
 
@@ -118,6 +120,43 @@ export const zJobIds = z.object({
 export const zDecision = zJobIds.and(z.object({
     status: zStatus
 }));
+
+export const zSearchUpdate = z.object({
+    version: z.int(),
+    search: zSearch
+});
+
+export const zJobsChangedEvent = z.object({
+    version: z.int(),
+    jobs: z.array(zJob),
+    removed: z.array(z.string()),
+    type: z.enum(['jobs.changed'])
+});
+
+export const zSearchChangedEvent = zSearchUpdate.and(z.object({
+    type: z.enum(['search.changed'])
+}));
+
+export const zResyncEvent = z.object({
+    type: z.enum(['resync'])
+});
+
+export const zServerEvent = z.union([
+    z.object({
+        type: z.literal('jobs.changed')
+    }).and(zJobsChangedEvent),
+    z.object({
+        type: z.literal('search.changed')
+    }).and(zSearchChangedEvent),
+    z.object({
+        type: z.literal('resync')
+    }).and(zResyncEvent)
+]);
+
+export const zStreamMessage = z.object({
+    at: z.int(),
+    event: zServerEvent
+});
 
 export const zResumeFile = z.object({
     name: z.string(),
@@ -181,7 +220,8 @@ export const zWorkspace = z.object({
     }),
     onboarding: z.boolean(),
     guide: z.boolean(),
-    hasPrevious: z.boolean()
+    hasPrevious: z.boolean(),
+    qaTools: z.boolean()
 });
 
 export const zProfilePatch = z.object({
@@ -226,6 +266,20 @@ export const zExample = z.object({
 
 export const zFinishOnboarding = z.object({
     alertsOn: z.boolean()
+});
+
+export const zTrouble = z.object({
+    slowMs: z.int().gte(0).lte(10000),
+    refuseNext: z.boolean()
+});
+
+export const zLoad = z.object({
+    jobs: z.int().gte(1).lte(5000),
+    perSecond: z.int().gte(1).lte(1000)
+});
+
+export const zDrop = z.object({
+    seconds: z.number().gte(0).lte(60)
 });
 
 /**
@@ -284,7 +338,16 @@ export const zUndoChangeResponse = zChange;
 /**
  * The search is running
  */
-export const zStartSearchResponse = zJobList;
+export const zStartSearchResponse = zSearchUpdate;
+
+export const zStreamEventsQuery = z.object({
+    after: z.string().optional()
+});
+
+/**
+ * A stream of messages
+ */
+export const zStreamEventsResponse = zStreamMessage;
 
 /**
  * The workspace as it is now
@@ -342,3 +405,29 @@ export const zUseSampleDataResponse = zWorkspace;
  * The workspace as it is now
  */
 export const zRestorePreviousResponse = zWorkspace;
+
+/**
+ * The trouble switched on now
+ */
+export const zGetTroubleResponse = zTrouble;
+
+export const zCauseTroubleBody = zTrouble;
+
+/**
+ * The trouble switched on now
+ */
+export const zCauseTroubleResponse = zTrouble;
+
+export const zFindManyJobsBody = zLoad;
+
+/**
+ * The jobs are coming in
+ */
+export const zFindManyJobsResponse = zSearchUpdate;
+
+export const zDropConnectionsBody = zDrop;
+
+/**
+ * Every live connection is cut
+ */
+export const zDropConnectionsResponse = zDrop;

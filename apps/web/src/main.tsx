@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import { KeyTips } from "./app/key-tips";
 import { createAppRouter } from "./app/router";
 import { errorMessage, showFailure } from "./data/failure";
+import { connectStream } from "./data/stream";
 import "./styles.css";
 
 const client = new QueryClient({
@@ -17,6 +18,7 @@ const client = new QueryClient({
   }),
 });
 const router = createAppRouter(client);
+connectStream(client);
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root");

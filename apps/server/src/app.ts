@@ -1,7 +1,11 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import { streamSSE } from "hono/streaming";
+import type { Envelope } from "./events.ts";
+import { Qa } from "./qa.ts";
 import {
   ChangeSchema,
   DecisionSchema,
+  DropSchema,
   ExampleSchema,
   FinishOnboardingSchema,
   GuideSchema,
@@ -9,10 +13,15 @@ import {
   JobListSchema,
   JobPatchSchema,
   ListNameSchema,
+  LoadSchema,
   PostingSchema,
   ProblemSchema,
   ProfilePatchSchema,
+  SearchUpdateSchema,
+  StreamMessageSchema,
+  TroubleSchema,
   ViewsSchema,
+  type Workspace,
   WorkspaceSchema,
 } from "./schema.ts";
 import { type JobWorkspace, NotFoundError } from "./workspace.ts";
@@ -25,7 +34,13 @@ const problems = { 400: json(ProblemSchema, "The request is not valid"), 404: js
 const change = { 200: json(ChangeSchema, "What changed"), ...problems };
 const workspaceResponse = { 200: json(WorkspaceSchema, "The workspace as it is now"), ...problems };
 
-export function createApp(space: JobWorkspace) {
+const HEARTBEAT_MS = 15_000;
+/** A page further behind than this is quicker to load again than to catch up. */
+const MAX_WAITING = 1000;
+
+export function createApp(space: JobWorkspace, { qaTools = false }: { qaTools?: boolean } = {}) {
+  const qa = new Qa();
+  const settings = (workspace: Omit<Workspace, "qaTools">): Workspace => ({ ...workspace, qaTools });
   const app = new OpenAPIHono({
     defaultHook: (result, c) => {
       if (!result.success) return c.json({ message: result.error.issues[0]?.message ?? "The request is not valid." }, 400);
@@ -37,6 +52,8 @@ export function createApp(space: JobWorkspace) {
     console.error(error);
     return c.json({ message: "The server couldn't finish the request." }, 500);
   });
+
+  if (qaTools) app.use("/api/*", qa.middleware);
 
   // Jobs
   app.openapi(
@@ -111,14 +128,69 @@ export function createApp(space: JobWorkspace) {
       method: "post",
       path: "/api/search",
       operationId: "startSearch",
-      responses: { 200: json(JobListSchema, "The search is running") },
+      responses: { 200: json(SearchUpdateSchema, "The search is running") },
     }),
     (c) => c.json(space.search(), 200),
   );
 
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/api/events",
+      operationId: "streamEvents",
+      description: "Server-sent events. Say what you saw last, and you get what came after it.",
+      request: { query: z.object({ after: z.string().optional() }) },
+      responses: {
+        200: { description: "A stream of messages", content: { "text/event-stream": { schema: StreamMessageSchema } } },
+        503: json(ProblemSchema, "Live updates are off for now"),
+      },
+    }),
+    (c) => {
+      if (qa.offline) return c.json({ message: "Cut off on purpose, from the QA page." }, 503);
+      // The browser sends the header when it reconnects by itself. The page sends `after` when it has to do it.
+      const lastId = c.req.header("Last-Event-ID") ?? c.req.valid("query").after;
+      return streamSSE(c, async (stream) => {
+        let queue: Envelope[] = [];
+        let open = true;
+        let wake = () => {};
+        const close = () => {
+          open = false;
+          wake();
+        };
+        const unsubscribe = space.events.subscribe((envelope) => {
+          queue.push(envelope);
+          if (queue.length > MAX_WAITING) queue = [space.events.resync()];
+          wake();
+        });
+        const forget = qa.onDrop(close);
+        stream.onAbort(close);
+        // Subscribed first and read straight after, so nothing falls between what was missed and what is new.
+        queue.unshift(...space.events.since(lastId));
+        await stream.write("retry: 1000\n\n");
+
+        while (open) {
+          const next = queue.shift();
+          if (next) {
+            await stream.writeSSE({ id: next.id, data: JSON.stringify(next.message) });
+            continue;
+          }
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const idle = await Promise.race([
+            new Promise<false>((resolve) => (wake = () => resolve(false))),
+            new Promise<true>((resolve) => (timer = setTimeout(() => resolve(true), HEARTBEAT_MS))),
+          ]);
+          clearTimeout(timer);
+          if (idle) await stream.write(": still here\n\n");
+        }
+        unsubscribe();
+        forget();
+      });
+    },
+  );
+
   // Settings
   app.openapi(createRoute({ method: "get", path: "/api/workspace", operationId: "getWorkspace", responses: workspaceResponse }), (c) =>
-    c.json(space.workspace(), 200),
+    c.json(settings(space.workspace()), 200),
   );
   app.openapi(
     createRoute({
@@ -128,7 +200,7 @@ export function createApp(space: JobWorkspace) {
       request: { body: body(ProfilePatchSchema) },
       responses: workspaceResponse,
     }),
-    (c) => c.json(space.updateProfile(c.req.valid("json")), 200),
+    (c) => c.json(settings(space.updateProfile(c.req.valid("json"))), 200),
   );
   app.openapi(
     createRoute({
@@ -138,7 +210,7 @@ export function createApp(space: JobWorkspace) {
       request: { params: param("list", ListNameSchema), body: body(ViewsSchema) },
       responses: workspaceResponse,
     }),
-    (c) => c.json(space.updateViews(c.req.valid("param").list, c.req.valid("json")), 200),
+    (c) => c.json(settings(space.updateViews(c.req.valid("param").list, c.req.valid("json"))), 200),
   );
   app.openapi(
     createRoute({
@@ -148,7 +220,7 @@ export function createApp(space: JobWorkspace) {
       request: { body: body(GuideSchema) },
       responses: workspaceResponse,
     }),
-    (c) => c.json(space.showGuide(c.req.valid("json").shown), 200),
+    (c) => c.json(settings(space.showGuide(c.req.valid("json").shown)), 200),
   );
 
   app.openapi(
@@ -170,20 +242,63 @@ export function createApp(space: JobWorkspace) {
       request: { body: body(FinishOnboardingSchema) },
       responses: workspaceResponse,
     }),
-    (c) => c.json(space.finishOnboarding(c.req.valid("json").alertsOn), 200),
+    (c) => c.json(settings(space.finishOnboarding(c.req.valid("json").alertsOn)), 200),
   );
   app.openapi(
     createRoute({ method: "post", path: "/api/workspace/new-user", operationId: "startAsNewUser", responses: workspaceResponse }),
-    (c) => c.json(space.startAsNewUser(), 200),
+    (c) => c.json(settings(space.startAsNewUser()), 200),
   );
   app.openapi(
     createRoute({ method: "post", path: "/api/workspace/sample", operationId: "useSampleData", responses: workspaceResponse }),
-    (c) => c.json(space.useSampleData(), 200),
+    (c) => c.json(settings(space.useSampleData()), 200),
   );
   app.openapi(
     createRoute({ method: "post", path: "/api/workspace/previous", operationId: "restorePrevious", responses: workspaceResponse }),
-    (c) => c.json(space.restorePrevious(), 200),
+    (c) => c.json(settings(space.restorePrevious()), 200),
   );
+
+  if (qaTools) {
+    const trouble = { 200: json(TroubleSchema, "The trouble switched on now") };
+    app.openapi(createRoute({ method: "get", path: "/api/qa", operationId: "getTrouble", responses: trouble }), (c) =>
+      c.json(qa.trouble, 200),
+    );
+    app.openapi(
+      createRoute({
+        method: "put",
+        path: "/api/qa",
+        operationId: "causeTrouble",
+        request: { body: body(TroubleSchema) },
+        responses: { ...trouble, 400: problems[400] },
+      }),
+      (c) => c.json((qa.trouble = c.req.valid("json")), 200),
+    );
+    app.openapi(
+      createRoute({
+        method: "post",
+        path: "/api/qa/load",
+        operationId: "findManyJobs",
+        request: { body: body(LoadSchema) },
+        responses: { 200: json(SearchUpdateSchema, "The jobs are coming in"), 400: problems[400] },
+      }),
+      (c) => {
+        const { jobs, perSecond } = c.req.valid("json");
+        return c.json(space.searchMany(jobs, perSecond), 200);
+      },
+    );
+    app.openapi(
+      createRoute({
+        method: "post",
+        path: "/api/qa/drop",
+        operationId: "dropConnections",
+        request: { body: body(DropSchema) },
+        responses: { 200: json(DropSchema, "Every live connection is cut"), 400: problems[400] },
+      }),
+      (c) => {
+        qa.drop(c.req.valid("json").seconds);
+        return c.json(c.req.valid("json"), 200);
+      },
+    );
+  }
 
   return app;
 }
