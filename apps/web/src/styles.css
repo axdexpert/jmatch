@@ -90,7 +90,7 @@ main {
   background: var(--color-surface);
 }
 /* prettier-ignore */
-main:has(#settings-form, [data-grey-page]) { background-color: light-dark(#f9f9fa, var(--color-bg)); } /* twoux-check-ignore: this exact page colour was asked for, and no role token has it */
+main:has(#settings-form, [data-grey-page]) { background-color: light-dark(var(--page-grey, #f9f9fa), var(--color-bg)); } /* twoux-check-ignore: this exact page colour was asked for, and no role token has it */
 
 /* The view tabs run edge to edge with a line above and below. Search and filters have their own band below. */
 [data-list-tools] {
@@ -301,6 +301,42 @@ div:has(> [data-job-panel]) {
 }
 [data-list-search] input[type="search"] {
   height: 28px;
+}
+
+/* Set-up uses warm greys next to the glow. Each is as light as the TwoUX grey it replaces, so contrast stays the same.
+   They are set on the root, so menus and tooltips follow. */
+/* prettier-ignore */
+:root:has(main[data-setup]) {
+  --color-neutral-25: #fcfaf8; /* twoux-check-ignore: warm grey, set-up only */
+  --color-neutral-50: #f7f5f3; /* twoux-check-ignore: warm grey, set-up only */
+  --color-neutral-75: #f2f0ee; /* twoux-check-ignore: warm grey, set-up only */
+  --color-neutral-100: #eeecea; /* twoux-check-ignore: warm grey, set-up only */
+  --color-neutral-150: #e8e6e4; /* twoux-check-ignore: warm grey, set-up only */
+  --color-neutral-200: #dbd6d2; /* twoux-check-ignore: warm grey, set-up only */
+  --color-neutral-300: #b9b4b0; /* twoux-check-ignore: warm grey, set-up only */
+  --color-neutral-400: #a29d9a; /* twoux-check-ignore: warm grey, set-up only */
+  --color-neutral-500: #8b8783; /* twoux-check-ignore: warm grey, set-up only */
+  --color-neutral-600: #6a6662; /* twoux-check-ignore: warm grey, set-up only */
+  --color-neutral-700: #4c4844; /* twoux-check-ignore: warm grey, set-up only */
+  --color-neutral-800: #383330; /* twoux-check-ignore: warm grey, set-up only */
+  --color-neutral-900: #262422; /* twoux-check-ignore: warm grey, set-up only */
+  --color-neutral-950: #1a1716; /* twoux-check-ignore: warm grey, set-up only */
+  --color-bg: light-dark(var(--color-neutral-50), #100e0c); /* twoux-check-ignore: warm grey, set-up only */
+  --color-surface: light-dark(var(--color-white), #181514); /* twoux-check-ignore: warm grey, set-up only */
+  --color-surface-2: light-dark(var(--color-neutral-25), #1d1a19); /* twoux-check-ignore: warm grey, set-up only */
+  --color-hover: light-dark(var(--color-neutral-100), #282624); /* twoux-check-ignore: warm grey, set-up only */
+  --color-selected: light-dark(var(--color-neutral-150), #322d2a); /* twoux-check-ignore: warm grey, set-up only */
+  --color-highlight: light-dark(var(--color-neutral-75), #252321); /* twoux-check-ignore: warm grey, set-up only */
+  --color-line: light-dark(var(--color-neutral-100), #282624); /* twoux-check-ignore: warm grey, set-up only */
+  --color-line-strong: light-dark(var(--color-neutral-150), #35302d); /* twoux-check-ignore: warm grey, set-up only */
+  --color-input: light-dark(var(--color-neutral-200), #3f3b37); /* twoux-check-ignore: warm grey, set-up only */
+  --color-input-hover: light-dark(var(--color-neutral-300), #514d49); /* twoux-check-ignore: warm grey, set-up only */
+  --color-control: light-dark(var(--color-neutral-500), #827d79); /* twoux-check-ignore: warm grey, set-up only */
+  --color-ink: light-dark(var(--color-neutral-950), #efedeb); /* twoux-check-ignore: warm grey, set-up only */
+  --color-ink-2: light-dark(var(--color-neutral-700), #beb9b5); /* twoux-check-ignore: warm grey, set-up only */
+  --color-ink-3: light-dark(var(--color-neutral-600), #97928e); /* twoux-check-ignore: warm grey, set-up only */
+  --color-popover: light-dark(var(--color-surface), #1f1d1b); /* twoux-check-ignore: warm grey, set-up only */
+  --page-grey: #fbf9f7; /* twoux-check-ignore: warm grey, set-up only */
 }
 
 /* Set-up is the first page anyone sees: the logo's fire glows up from the bottom, and the top stays plain behind the logo. */

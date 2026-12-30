@@ -1,12 +1,14 @@
 # jmatch
 
-[![Demo: a resume is dropped in, 5,000 jobs are scored against it, one job is opened and the resume is tailored for it. Lines the resume does not back up are left out.](brand/jmatch-demo.webp)](brand/jmatch-demo.mp4)
+[![Demo, step by step: add a resume, choose the jobs you want, see every job scored, filter and search, read why one fits, tailor the resume without invented skills, download it, then track applications, read insights and set alerts.](brand/jmatch-demo.webp)](brand/jmatch-demo.mp4)
 
-<sub>The real app with its sample data, sped up. Select it for the full-quality video.</sub>
+<sub>The real app with its sample data. Waiting times are shortened. Select it for the full-quality video.</sub>
 
 A job list that scores every posting against your resume, says why, and tailors the resume for the ones worth applying to. You apply yourself, and each application is tracked.
 
-The question behind it: **how do you let software write about you without it making things up?** Every tailored line has to name the resume line it came from. Lines with a new number, name or tool are left out of the download until you confirm they're true.
+The question behind it: **how do you let software write about you without it making things up?** Every tailored line has to name the resume line it came from. Lines with a new number, name or tool are left out of the download until you confirm they're true. So are skills your resume doesn't list.
+
+The result is made for the applicant tracking systems (ATS) many employers filter with: it uses the posting's own words where they are true, in [a plain template that software can read](#the-resume-template-and-applicant-tracking-systems-ats).
 
 > Out of the box no AI model runs, and nothing is searched or sent. Scores and drafts are written in advance, so the demo is free and behaves the same every time. Marta Reis, the companies and the jobs are made up. To use it for your own job search, [connect Claude and TheirStack](#use-it-for-real).
 
@@ -69,7 +71,7 @@ Run `pnpm dev`, go through the set-up, and choose **Find jobs**. If you opened t
 
 The code is in `apps/server/src/live.ts`. To use another job board or model, write the same three functions: `find`, `score` and `write`.
 
-## The resume template and hiring software
+## The resume template and applicant tracking systems (ATS)
 
 Many employers use an applicant tracking system (ATS). It takes the text out of your file, sorts it into fields such as name, employer and dates, and lets recruiters search and filter. A designed resume can look perfect and still arrive as nonsense: two columns get read across, text inside a picture is lost, and a heading like "My journey" isn't recognised as experience.
 

@@ -29,7 +29,11 @@ import { TITLES, titlesIn } from "./titles";
 
 const HOW: [ReactNode, string, string][] = [
   [<Target />, "Find", "New jobs are scored against your resume, with the reasons for and against."],
-  [<FileText />, "Tailor", "Your resume is reworded for the job you choose. Anything it doesn’t back up is left out."],
+  [
+    <FileText />,
+    "Tailor",
+    "Your resume is reworded for the job and formatted for applicant tracking systems (ATS), which many employers filter with. No invented skills: anything your resume doesn’t back up is left out.",
+  ],
   [<Send />, "Apply", "You apply on the company’s page, and each application is tracked here."],
 ];
 const How = () => (

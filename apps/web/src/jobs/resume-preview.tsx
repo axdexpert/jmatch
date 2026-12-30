@@ -205,7 +205,7 @@ export const TailoredPreview = ({ job }: { job: Job }) => (
   <Preview
     title={`Resume for ${job.company}`}
     details={job.title}
-    caption="As downloaded: one column, real text and standard headings, so hiring software can read it."
+    caption="As downloaded: one column, real text and standard headings, so applicant tracking systems (ATS) can read it."
   >
     <TailoredPage job={job} />
   </Preview>

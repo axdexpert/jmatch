@@ -411,7 +411,8 @@ export function JobPanel({
               <EmptyHeader>
                 <EmptyTitle>Not tailored yet</EmptyTitle>
                 <EmptyDescription>
-                  Your own lines get reordered and reworded for this job. Anything your resume doesn’t back up is flagged and left out.
+                  Your own lines are reordered, reworded for this job and formatted for applicant tracking systems (ATS). No invented
+                  skills: anything your resume doesn’t back up is flagged and left out.
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
