@@ -59,21 +59,33 @@ test("the row being read stays where it is while jobs come in above it", async (
   await page.getByRole("main").evaluate((main) => main.scrollTo(0, 4000));
   await expect.poll(() => scrolled(page)).toBeGreaterThan(3000);
   await page.waitForTimeout(300);
-  const row = await page.evaluate(() => {
+  // Measured inside the page at every frame, so nothing is missed and no row is read while it is being replaced.
+  await page.evaluate(() => {
     // The first row that isn't under the header is the one that is held.
     const covered = document.querySelector("thead")?.getBoundingClientRect().bottom ?? 0;
     const rows = [...document.querySelectorAll<HTMLElement>("tbody a[href]")];
-    const link = rows.find((a) => a.getBoundingClientRect().top > covered);
-    return { href: link?.getAttribute("href") ?? "", top: link?.getBoundingClientRect().top ?? 0 };
+    const href = rows.find((a) => a.getBoundingClientRect().top > covered)?.getAttribute("href");
+    const top = () => document.querySelector(`tbody a[href="${href}"]`)?.getBoundingClientRect().top ?? Number.NaN;
+    const start = top();
+    const seen = { frames: 0, gone: 0, furthest: 0 };
+    Object.assign(window, { seen });
+    const look = () => {
+      const moved = Math.abs(top() - start);
+      seen.frames++;
+      if (Number.isNaN(moved)) seen.gone++;
+      else seen.furthest = Math.max(seen.furthest, moved);
+      requestAnimationFrame(look);
+    };
+    look();
   });
   const from = await scrolled(page);
   await bringIn(request, 1000, 500);
-  const moves: number[] = [];
-  while (!(await tab(page, /^All/).textContent())?.includes("1305")) {
-    moves.push(await page.locator(`tbody a[href="${row.href}"]`).evaluate((a) => a.getBoundingClientRect().top));
-  }
+  await expect(tab(page, /^All/)).toContainText("1305", { timeout: 10_000 });
   expect(await scrolled(page)).toBeGreaterThan(from + 1000);
-  expect(Math.max(...moves.map((top) => Math.abs(top - row.top)))).toBeLessThanOrEqual(2);
+  const seen = await page.evaluate(() => (window as unknown as { seen: Record<"frames" | "gone" | "furthest", number> }).seen);
+  expect(seen.frames).toBeGreaterThan(20);
+  expect(seen.gone).toBe(0);
+  expect(seen.furthest).toBeLessThanOrEqual(2);
 });
 
 test("the open job stays open while the list moves around it", async ({ page, request }) => {
