@@ -262,7 +262,7 @@ export function JobTable({ label, groups, order, selected, onOpen, tracker, sort
         <div className="flex flex-wrap items-center gap-x-inline">
           <a
             href={hrefOf(j.id)}
-            className="rounded-xs font-medium text-ink underline-offset-2 hover:underline"
+            className="rounded-xs py-hair font-medium text-ink underline-offset-2 hover:underline"
             onClick={(e) => {
               if (e.metaKey || e.ctrlKey || e.shiftKey) return;
               e.preventDefault();

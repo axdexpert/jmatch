@@ -162,13 +162,13 @@ Up to 100 ms of the first number is the wait that merges scores. On a slow compu
 ```bash
 pnpm typecheck        # strict, with noUncheckedIndexedAccess
 pnpm test             # merge rules, URL state, resume checks, undo, event replay
-pnpm e2e              # real browser against the production build, with accessibility checks
+pnpm e2e              # Chrome, Safari's engine and iPhone size, with accessibility checks
 pnpm load             # the table above, in about a minute
 pnpm check:ui         # TwoUX's lint rules
 pnpm generate:check   # fails if the client no longer matches the server
 ```
 
-The browser tests need Chromium once: `pnpm exec playwright install chromium`.
+The browser tests need their browsers once: `pnpm exec playwright install chromium webkit`. To run one set, add `--project=chromium`, `webkit` or `phone`.
 
 ## Limits
 

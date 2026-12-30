@@ -36,7 +36,7 @@ import {
   Star,
   Trash2,
 } from "lucide-react";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import { type CSSProperties, type ReactNode, useLayoutEffect, useState } from "react";
 import type { JobPatch, ResumeLine, TailoredResume } from "../api";
 import { useKeys } from "../app/keyboard";
 import { useJobEdit } from "../data/use-job-edit";
@@ -207,6 +207,18 @@ export function JobPanel({
   const update = useJobEdit(job.id);
   const busy = job.tailoring;
   const wide = useMedia("(min-width: 1100px)");
+  // On a phone the panel covers the page, so nothing under it can be reached by a screen reader or a keyboard either.
+  // Messages are drawn elsewhere, so Undo still works.
+  const covers = useMedia("(max-width: 639px)");
+  useLayoutEffect(() => {
+    // Holds the page and the bar with the menu button.
+    const under = document.querySelector("main")?.parentElement;
+    if (!covers || !under) return;
+    under.inert = true;
+    return () => {
+      under.inert = false;
+    };
+  }, [covers]);
   // The empty Tailored resume tab has this button itself, so the footer leaves it out there.
   const ctaInTab = tab === "resume" && !job.resume && !busy;
   const undecided = isUndecided(job);

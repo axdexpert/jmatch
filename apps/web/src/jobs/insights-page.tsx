@@ -218,7 +218,7 @@ export function InsightsPage({ jobs, onOpen, onAdd }: { jobs: Job[]; onOpen: (j:
                       <div className="grid min-w-0 flex-1 text-base">
                         <a
                           href="#tracker"
-                          className="truncate rounded-xs font-medium text-ink underline-offset-2 hover:underline"
+                          className="truncate rounded-xs py-hair font-medium text-ink underline-offset-2 hover:underline"
                           onClick={(e) => {
                             e.preventDefault();
                             onOpen(j);
