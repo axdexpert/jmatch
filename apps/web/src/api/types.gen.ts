@@ -27,6 +27,7 @@ export type Job = {
     };
     score: number;
     verdict: Verdict;
+    overrules: Array<Overrule>;
     blocker: string;
     why: Array<string>;
     gaps: Array<string>;
@@ -40,10 +41,20 @@ export type Job = {
         at: number;
     }>;
     tailoring: boolean;
+    problem?: string;
     resume?: TailoredResume;
 };
 
 export type Verdict = 'apply' | 'maybe' | 'skip';
+
+export type Overrule = {
+    verdict: Verdict | null;
+    reason: Reason | null;
+    note: string;
+    at: number;
+};
+
+export type Reason = 'skills' | 'level' | 'pay' | 'place' | 'company' | 'other';
 
 export type Status = 'new' | 'saved' | 'opened' | 'applied' | 'interview' | 'offer' | 'rejected' | 'skipped';
 
@@ -66,6 +77,7 @@ export type Search = {
     done: number;
     total: number;
     found: Array<string>;
+    problem?: string;
 };
 
 export type Change = {
@@ -100,6 +112,12 @@ export type Decision = JobIds & {
 
 export type JobIds = {
     ids: Array<string>;
+};
+
+export type NewOverrule = {
+    verdict: Verdict | null;
+    reason: Reason | null;
+    note: string;
 };
 
 export type SearchUpdate = {
@@ -144,6 +162,7 @@ export type Workspace = {
     onboarding: boolean;
     guide: boolean;
     hasPrevious: boolean;
+    live: boolean;
     qaTools: boolean;
 };
 
@@ -347,6 +366,37 @@ export type DecideJobsResponses = {
 };
 
 export type DecideJobsResponse = DecideJobsResponses[keyof DecideJobsResponses];
+
+export type OverruleAdviceData = {
+    body: NewOverrule;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/jobs/{id}/overrule';
+};
+
+export type OverruleAdviceErrors = {
+    /**
+     * The request is not valid
+     */
+    400: Problem;
+    /**
+     * It is no longer there
+     */
+    404: Problem;
+};
+
+export type OverruleAdviceError = OverruleAdviceErrors[keyof OverruleAdviceErrors];
+
+export type OverruleAdviceResponses = {
+    /**
+     * What changed
+     */
+    200: Change;
+};
+
+export type OverruleAdviceResponse = OverruleAdviceResponses[keyof OverruleAdviceResponses];
 
 export type RemoveJobsData = {
     body: JobIds;
@@ -675,7 +725,9 @@ export type StartAsNewUserResponse = StartAsNewUserResponses[keyof StartAsNewUse
 export type UseSampleDataData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        jobs?: number | null;
+    };
     url: '/api/workspace/sample';
 };
 

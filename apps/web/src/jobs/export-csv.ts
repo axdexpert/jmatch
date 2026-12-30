@@ -1,5 +1,5 @@
 import { saveFile } from "../lib/save-file";
-import { type Job, STATUS, VERDICT } from "./model";
+import { adviceOf, type Job, overruleOf, REASON, STATUS, VERDICT } from "./model";
 
 /** Quoted, and with a quote mark before anything a spreadsheet would run as a formula. */
 const cell = (value: string | number) => {
@@ -8,15 +8,35 @@ const cell = (value: string | number) => {
 };
 const date = (time: number | null) => (time ? new Date(time).toISOString() : "");
 
+function reason(job: Job): string {
+  const overrule = overruleOf(job);
+  return overrule ? [overrule.reason && REASON[overrule.reason], overrule.note].filter(Boolean).join(": ") : "";
+}
+
 export function toCsv(jobs: Job[]): string {
   const rows = [
-    ["Title", "Company", "Place", "Score", "Advice", "Status", "Found", "Applied", "Link", "Notes"],
+    [
+      "Title",
+      "Company",
+      "Place",
+      "Score",
+      "Assistant's advice",
+      "Your advice",
+      "Your reason",
+      "Status",
+      "Found",
+      "Applied",
+      "Link",
+      "Notes",
+    ],
     ...jobs.map((job) => [
       job.title,
       job.company,
       job.location,
       job.score,
       VERDICT[job.verdict],
+      VERDICT[adviceOf(job)],
+      reason(job),
       STATUS[job.status],
       date(job.addedAt),
       date(job.appliedAt),

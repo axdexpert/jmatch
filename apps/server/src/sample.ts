@@ -1,4 +1,4 @@
-import type { Job, Profile, Status, Views } from "./schema.ts";
+import type { Job, Profile, Reason, Status, Verdict, Views } from "./schema.ts";
 
 /** Made-up data. Every person, company and job here is fictional. */
 
@@ -17,6 +17,8 @@ export type Sample = {
   ago?: number;
   /** What happened to it, in days ago. */
   history?: [Status, number][];
+  /** Where the person disagreed with the advice, in days ago. */
+  overrules?: [Verdict, Reason, string, number][];
   blocker?: string;
   notes?: string;
   why: string[];
@@ -41,6 +43,7 @@ export function toJob(sample: Sample, now = Date.now()): Omit<Job, "version"> {
     parts: Object.fromEntries(PART_NAMES.map((name, i) => [name, sample.parts[i]])) as Job["parts"],
     score,
     verdict: sample.blocker || score < 55 ? "skip" : score < 75 ? "maybe" : "apply",
+    overrules: (sample.overrules ?? []).map(([verdict, reason, note, days]) => ({ verdict, reason, note, at: at(days) })),
     blocker: sample.blocker ?? "",
     why: sample.why,
     gaps: sample.gaps,
@@ -342,6 +345,7 @@ export const PAST: Sample[] = [
     location: "Remote, Europe",
     parts: [24, 14, 15, 11],
     ago: 72,
+    overrules: [["apply", "level", "I led two projects at Northwind Billing.", 71]],
     history: [
       ["applied", 70],
       ["rejected", 61],
@@ -418,6 +422,7 @@ export const PAST: Sample[] = [
     location: "Remote, Portugal",
     parts: [27, 19, 14, 12],
     ago: 42,
+    overrules: [["apply", "skills", "Research is half of what I do.", 41]],
     history: [
       ["applied", 40],
       ["rejected", 30],

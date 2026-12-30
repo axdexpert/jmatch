@@ -1,4 +1,5 @@
 import { EventLog } from "./events.ts";
+import { type Found, type Live, LiveProblem } from "./live.ts";
 import { BLANK_PROFILE, JOBS, LATER, PAST, PASTED, PROFILE, RESUME, type Sample, toJob, VIEWS } from "./sample.ts";
 import type {
   Change,
@@ -7,6 +8,7 @@ import type {
   JobList,
   JobPatch,
   ListName,
+  NewOverrule,
   Posting,
   Profile,
   ProfilePatch,
@@ -16,7 +18,7 @@ import type {
   Workspace,
 } from "./schema.ts";
 import { manyPostings } from "./sample-many.ts";
-import { tailorResume } from "./tailor.ts";
+import { checkDraft, tailorResume } from "./tailor.ts";
 
 export class NotFoundError extends Error {}
 
@@ -27,37 +29,72 @@ type Space = {
   guide: boolean;
   jobs: Map<string, Job>;
   search: JobList["search"];
+  /** Always scripted, so looking around never costs anything. */
+  sample: boolean;
+  /** Postings already paid for, also those removed since, and those that have no score yet. */
+  bought: Set<string>;
+  unscored: Found[];
+  /** Stops work that is still running when someone leaves this workspace. */
+  left: AbortController;
 };
 /** What the server knows besides the jobs. */
 type Settings = Omit<Workspace, "qaTools">;
-type Undo = { type: "status"; before: Pick<Job, "id" | "status" | "appliedAt" | "history">[] } | { type: "remove"; jobs: Job[] };
+type Undo =
+  | { type: "status"; before: Pick<Job, "id" | "status" | "appliedAt" | "history">[] }
+  | { type: "overrule"; before: Pick<Job, "id" | "overrules">[] }
+  | { type: "remove"; jobs: Job[] };
 
 const MAX_UNDO = 50;
 const PROGRESS_MS = 250;
+/** How many postings Claude reads at once. */
+const READERS = 4;
 const IDLE: JobList["search"] = { running: false, done: 0, total: 0, found: [] };
 
+const EMPTY = () => ({
+  views: VIEWS,
+  guide: false,
+  jobs: new Map<string, Job>(),
+  search: IDLE,
+  bought: new Set<string>(),
+  unscored: [],
+  left: new AbortController(),
+});
+/** What to tell the person. Anything unexpected goes to the log. */
+function reason(error: unknown): string {
+  if (error instanceof LiveProblem) return error.message;
+  console.error(error);
+  return "Something went wrong. The server's log says why.";
+}
+
 /**
- * Everything one person has. Searching, scoring and tailoring are scripted, but they take time
- * and report progress as the real ones would. Kept in memory: a restart starts again.
+ * Everything one person has. Searching, scoring and tailoring are scripted unless the server is live,
+ * but they take time and report progress as the real ones do. Kept in memory: a restart starts again.
  */
 export class JobWorkspace {
   /** What happened, for every open page. */
   readonly events = new EventLog();
   readonly #delayMs: number;
+  readonly #services: Live | null;
   #space: Space;
   #previous: Space | null = null;
   #version = 0;
   #nextId = 1;
   readonly #undo = new Map<string, Undo>();
 
-  constructor({ delayMs = 1800 }: { delayMs?: number } = {}) {
+  constructor({ delayMs = 1800, live = null }: { delayMs?: number; live?: Live | null } = {}) {
     this.#delayMs = delayMs;
+    this.#services = live;
     this.#space = this.#newUser();
   }
 
   workspace(): Settings {
     const { profile, views, onboarding, guide } = this.#space;
-    return { profile, views, onboarding, guide, hasPrevious: this.#previous !== null };
+    return { profile, views, onboarding, guide, hasPrevious: this.#previous !== null, live: this.#live !== null };
+  }
+
+  /** The real services, when this workspace uses them. */
+  get #live(): Live | null {
+    return this.#space.sample ? null : this.#services;
   }
 
   list(): JobList {
@@ -85,6 +122,19 @@ export class JobWorkspace {
         }),
       ),
     );
+  }
+
+  /** The assistant's own advice stays on record, so both can be compared with what happened. */
+  overrule(id: string, { verdict, reason, note }: NewOverrule): Change {
+    const [job] = this.#find([id]);
+    if (!job) return this.#change(null, []);
+    const last = job.overrules.at(-1);
+    // Agreeing with the assistant is not overruling it.
+    const next = verdict === job.verdict ? null : verdict;
+    if (next === null && !last?.verdict) return this.#change(null, []);
+    const undo = this.#remember({ type: "overrule", before: [{ id, overrules: job.overrules }] });
+    const overrule = { verdict: next, reason: next && reason, note: next ? note : "", at: Date.now() };
+    return this.#change(undo, [this.#save({ ...job, overrules: [...job.overrules, overrule] })]);
   }
 
   remove(ids: string[]): Change {
@@ -126,7 +176,12 @@ export class JobWorkspace {
   /** Starts writing and returns at once. Each job says `tailoring` until its resume is there. */
   tailor(ids: string[]): Change {
     const jobs = this.#find(ids).filter((job) => !job.tailoring);
-    const started = jobs.map((job) => this.#save({ ...job, tailoring: true }));
+    const started = jobs.map((job) => this.#save({ ...job, tailoring: true, problem: undefined }));
+    const live = this.#live;
+    if (live) {
+      for (const job of started) void this.#write(live, job);
+      return this.#change(null, started);
+    }
     this.#later((space) => {
       for (const { id } of started) {
         const job = space.jobs.get(id);
@@ -136,8 +191,69 @@ export class JobWorkspace {
     return this.#change(null, started);
   }
 
+  async #write(live: Live, { id, title, company, description }: Job): Promise<void> {
+    const space = this.#space;
+    const { resume } = space.profile;
+    let done: Pick<Job, "resume" | "problem">;
+    try {
+      const draft = await live.write({ title, company, description }, resume, space.left.signal);
+      done = { resume: checkDraft(draft, resume) };
+    } catch (error) {
+      done = { problem: reason(error) };
+    }
+    const job = space.jobs.get(id);
+    if (space === this.#space && job?.tailoring) this.#change(null, [this.#save({ ...job, ...done, tailoring: false })]);
+  }
+
+  /** Buys new postings, then has several read at once. One that fails is kept and read by the next search, not bought again. */
+  async #findAndScore(live: Live, space: Space): Promise<void> {
+    const { signal } = space.left;
+    const found: string[] = [];
+    let problem: string | undefined;
+    let done = 0;
+    try {
+      for (const posting of await live.find(space.profile, [...space.bought], signal)) {
+        if (space.bought.has(posting.id)) continue;
+        space.bought.add(posting.id);
+        space.unscored.push(posting);
+      }
+    } catch (error) {
+      problem = reason(error);
+    }
+    const waiting = [...space.unscored];
+    const total = waiting.length;
+    if (space !== this.#space) return;
+    this.#setSearch(space, { running: true, done, total, found: [] });
+    const read = async () => {
+      for (let posting = waiting.shift(); posting; posting = waiting.shift()) {
+        const { id } = posting;
+        try {
+          const { url, ...scored } = await live.score(posting, space.profile, signal);
+          if (space !== this.#space) return;
+          space.unscored = space.unscored.filter((other) => other.id !== id);
+          const job = this.#save({ ...toJob({ ...scored, id: `t${id}` }), url });
+          found.push(job.id);
+          this.#change(null, [job]);
+        } catch (error) {
+          problem = reason(error);
+        }
+        if (space !== this.#space) return;
+        this.#setSearch(space, { running: true, done: ++done, total, found: [] });
+      }
+    };
+    await Promise.all(Array.from({ length: READERS }, read));
+    if (space === this.#space) this.#setSearch(space, { running: false, done: found.length, total, found, ...(problem && { problem }) });
+  }
+
   /** Starts a search and returns at once. The first one finds the open sample jobs, the next one the later ones. */
   search(): SearchUpdate {
+    const live = this.#live;
+    if (live) {
+      if (this.#space.search.running) return { version: this.#version, search: this.#space.search };
+      const update = this.#setSearch(this.#space, { running: true, done: 0, total: 0, found: [] });
+      void this.#findAndScore(live, this.#space);
+      return update;
+    }
     const { jobs } = this.#space;
     const postings = jobs.size === 0 ? JOBS.slice(0, 5).map(({ history: _, ...job }): Sample => ({ ...job, ago: 0 })) : LATER;
     const fresh = postings.filter(({ id }) => !jobs.has(id));
@@ -185,6 +301,18 @@ export class JobWorkspace {
   /** Scores a posting someone pasted. Closing the dialog cancels the request, and then nothing is added. */
   async score({ posting, url, applied }: Posting, signal?: AbortSignal): Promise<Change> {
     const space = this.#space;
+    const live = this.#live;
+    if (live) {
+      const id = `p${this.#nextId++}`;
+      const either = AbortSignal.any([space.left.signal, ...(signal ? [signal] : [])]);
+      const scored = await live.score({ id, url, description: posting }, space.profile, either).catch((error: unknown) => {
+        if (either.aborted) return null;
+        throw error;
+      });
+      if (!scored || either.aborted || space !== this.#space) return this.#change(null, []);
+      const job = toJob({ ...scored, ...(applied && { history: [["applied", 0]] }) });
+      return this.#change(null, [this.#save({ ...job, url: scored.url })]);
+    }
     await new Promise((resolve) => setTimeout(resolve, this.#delayMs * 0.66));
     if (signal?.aborted || space !== this.#space) return this.#change(null, []);
     const title = posting.split("\n")[0]?.trim().slice(0, 90) || "Untitled job";
@@ -228,9 +356,12 @@ export class JobWorkspace {
     return this.#swap(this.#newUser(), this.#space);
   }
 
-  useSampleData(): Settings {
+  /** The hand-written jobs at once, and as many more as asked for, live. */
+  useSampleData(more = 0): Settings {
     // Leaving set-up for the sample is not something to go back to.
-    return this.#swap(this.#sample(), this.#space.onboarding ? null : this.#space);
+    this.#swap(this.#sample(), this.#space.onboarding ? null : this.#space);
+    if (more > 0) this.searchMany(more, 500);
+    return this.workspace();
   }
 
   restorePrevious(): Settings {
@@ -240,6 +371,8 @@ export class JobWorkspace {
 
   #swap(space: Space, previous: Space | null): Settings {
     this.#undo.clear();
+    this.#space.left.abort();
+    space.left = new AbortController();
     this.#previous = previous;
     this.#space = space;
     // Timers belong to the workspace they started in, so work they never finished is over.
@@ -252,12 +385,12 @@ export class JobWorkspace {
   }
 
   #newUser(): Space {
-    return { profile: BLANK_PROFILE, views: VIEWS, onboarding: true, guide: false, jobs: new Map(), search: IDLE };
+    return { ...EMPTY(), profile: BLANK_PROFILE, onboarding: true, sample: false };
   }
 
   #sample(): Space {
     const jobs = [...JOBS, ...PAST].map((sample): [string, Job] => [sample.id, { ...toJob(sample), version: 0 }]);
-    return { profile: PROFILE, views: VIEWS, onboarding: false, guide: false, jobs: new Map(jobs), search: IDLE };
+    return { ...EMPTY(), profile: PROFILE, onboarding: false, sample: true, jobs: new Map(jobs) };
   }
 
   #save(job: Omit<Job, "version">): Job {

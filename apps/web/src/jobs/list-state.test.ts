@@ -8,16 +8,22 @@ const views: Views = { views: [all, strong], defaultId: "strong" };
 
 describe("a list in the URL", () => {
   it.each<[string, ListState, object]>([
-    ["a view as saved", { view: strong, filters: strong.filters, sort: strong.sort, query: "" }, { view: "strong" }],
+    ["a view as saved", { view: strong, filters: strong.filters, sort: strong.sort, query: "", board: false }, { view: "strong" }],
     [
       "filters and sort taken off a view",
-      { view: strong, filters: {}, sort: null, query: "" },
+      { view: strong, filters: {}, sort: null, query: "", board: false },
       { view: "strong", filters: "none", sort: "none" },
     ],
     [
       "filters, sort and search",
-      { view: all, filters: { advice: ["apply", "maybe"], setup: ["remote"] }, sort: { by: "score", dir: "asc" }, query: "größe & söhne" },
-      { view: "all", q: "größe & söhne", filters: "advice.apply.maybe_setup.remote", sort: "score.asc" },
+      {
+        view: all,
+        filters: { advice: ["apply", "maybe"], setup: ["remote"] },
+        sort: { by: "score", dir: "asc" },
+        query: "größe & söhne",
+        board: true,
+      },
+      { view: "all", layout: "board", q: "größe & söhne", filters: "advice.apply.maybe_setup.remote", sort: "score.asc" },
     ],
   ])("writes and reads back %s", (_, state, search) => {
     expect(writeList(state)).toEqual(search);

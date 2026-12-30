@@ -20,7 +20,7 @@ import {
   SavedViews,
 } from "@twoux/ui";
 import { ChevronDown, Plus, RotateCcw, Save } from "lucide-react";
-import { type FocusEvent, type FormEvent, type Ref, useLayoutEffect, useRef, useState } from "react";
+import { type FocusEvent, type FormEvent, type ReactNode, type Ref, useLayoutEffect, useRef, useState } from "react";
 import { undoable } from "../app/undo";
 import { useMedia } from "../lib/shared";
 import { type ListState, sameFilters, sameSort } from "./list-state";
@@ -255,8 +255,11 @@ export function ListTools({
   onQuery,
   fields,
   onFilters,
+  aside,
   ...views
 }: ViewsProps & {
+  /** At the end of the row, such as a choice of layout. */
+  aside?: ReactNode;
   searchRef: Ref<HTMLInputElement>;
   searchLabel: string;
   onQuery: (q: string) => void;
@@ -320,6 +323,7 @@ export function ListTools({
           </FilterBar>
         )}
         <ViewChanges {...views} />
+        {aside && <div className="ml-auto">{aside}</div>}
       </div>
     </div>
   );

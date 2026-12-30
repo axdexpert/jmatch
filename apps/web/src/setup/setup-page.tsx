@@ -16,7 +16,7 @@ const ignore = () => {};
 export function SetupPage() {
   const { step } = useSearch({ from: "/setup" });
   const navigate = useNavigate();
-  const { profile, hasPrevious } = useWorkspace();
+  const { profile, hasPrevious, live } = useWorkspace();
   const { draft, setDraft } = useProfileDraft(profile);
   const { saveProfile } = useSettingsActions();
   const swap = useWorkspaceSwap();
@@ -47,6 +47,7 @@ export function SetupPage() {
         setDraft={setDraft}
         examples={example?.jobs ?? []}
         sample={example?.resume ?? ""}
+        live={live}
         onStep={(step) => void navigate({ to: "/setup", search: { step } })}
         onDone={(alertsOn) => void finish(alertsOn).catch(ignore)}
         onLeave={() => void (hasPrevious ? back() : swap.sample().then(openMatches).catch(ignore))}

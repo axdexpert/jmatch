@@ -13,7 +13,7 @@ import {
 } from "@twoux/ui";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { Score } from "./marks";
-import { type Job, plural, type Status, VERDICT } from "./model";
+import { type Job, overruleOf, plural, REASON, type Status, VERDICT } from "./model";
 import { Place } from "./place";
 
 const DAY = 864e5;
@@ -67,6 +67,41 @@ const Panel = ({ title, description, children }: { title: string; description: s
     {children}
   </section>
 );
+
+/** Whether disagreeing with the assistant paid off, and what it keeps getting wrong. */
+function Overruled({ jobs }: { jobs: Job[] }) {
+  const overruled = jobs.flatMap((job) => {
+    const overrule = overruleOf(job);
+    return overrule ? [{ job, ...overrule }] : [];
+  });
+  const sent = overruled.filter(({ job }) => job.appliedAt);
+  const interviews = sent.filter(({ job }) => reached(job, "interview", "offer"));
+  const reasons = Object.entries(REASON)
+    .map(([key, label]) => ({ label, count: overruled.filter(({ reason }) => reason === key).length }))
+    .filter(({ count }) => count > 0)
+    .sort((a, b) => b.count - a.count);
+  return (
+    <Panel title="Where you disagreed" description="All jobs whose advice you changed, and what you said it got wrong">
+      {overruled.length === 0 ? (
+        <p className="text-base text-ink-2">You haven’t changed any advice. Open a job and choose Disagree if it looks wrong.</p>
+      ) : (
+        <>
+          <p className="text-base text-ink">
+            You applied to {sent.length} of {plural(overruled.length, "job")}. {interviews.length} led to an interview.
+          </p>
+          <ul className="grid divide-y divide-line text-base">
+            {reasons.map(({ label, count }) => (
+              <li key={label} className="flex justify-between gap-inline py-control">
+                <span className="text-ink-2">{label}</span>
+                <span className="tabular text-ink">{plural(count, "job")}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Panel>
+  );
+}
 
 export function InsightsPage({ jobs, onOpen, onAdd }: { jobs: Job[]; onOpen: (j: Job) => void; onAdd: () => void }) {
   const [period, setPeriod] = useState("12");
@@ -151,7 +186,7 @@ export function InsightsPage({ jobs, onOpen, onAdd }: { jobs: Job[]; onOpen: (j:
             >
               <Funnel stages={funnel} aria-label="Applications by the stage they reached" />
             </ChartFrame>
-            <Panel title="Does the advice hold up?" description="Applications that led to an interview, by the advice they had">
+            <Panel title="Does the advice hold up?" description="Applications that led to an interview, by what the assistant advised">
               <dl className="grid gap-inline text-base">
                 {(["apply", "maybe", "skip"] as const).map((v) => {
                   const of = sent.filter((j) => j.verdict === v);
@@ -173,6 +208,7 @@ export function InsightsPage({ jobs, onOpen, onAdd }: { jobs: Job[]; onOpen: (j:
                 })}
               </dl>
             </Panel>
+            <Overruled jobs={jobs} />
             <Panel title="Waiting for a reply" description="Longest wait first. A short follow-up may help.">
               {waiting.length ? (
                 <ul className="grid divide-y divide-line">

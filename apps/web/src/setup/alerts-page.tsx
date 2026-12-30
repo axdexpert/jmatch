@@ -18,7 +18,7 @@ import { Mail, MessageCircle, Sparkles } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { Profile } from "../api";
 import { Score } from "../jobs/marks";
-import { type Job, plural } from "../jobs/model";
+import { adviceOf, type Job, overruleOf, plural } from "../jobs/model";
 import { Place } from "../jobs/place";
 import { CHANNEL, CHANNELS, type Channel, FREQUENCIES } from "./answers";
 import type { SetDraft } from "./draft";
@@ -142,7 +142,7 @@ export function AlertsPage({
   const set = <K extends keyof Profile>(k: K, v: Profile[K]) => setP((x) => ({ ...x, [k]: v }));
   const has = (c: Channel) => p.channels.includes(c);
   const matches = jobs
-    .filter((j) => j.status === "new" && j.verdict !== "skip" && j.score >= p.minScore)
+    .filter((j) => j.status === "new" && adviceOf(j) !== "skip" && (overruleOf(j) || j.score >= p.minScore))
     .sort((a, b) => b.score - a.score)
     .slice(0, 3);
   const submit = () => {

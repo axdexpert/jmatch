@@ -38,21 +38,24 @@ export function Picker<V extends string>({
   onChange,
   hideLabel,
   small,
+  placeholder,
   render,
 }: {
   label: string;
-  value: V;
+  /** Empty when nothing is chosen yet. */
+  value: V | "";
   options: [V, string][];
   onChange: (v: V) => void;
   hideLabel?: boolean;
   small?: boolean;
+  placeholder?: string;
   /** Draws an option, such as a status with its icon. */ render?: (value: V, text: string) => ReactNode;
 }) {
   const id = `pick-${label.replace(/\W+/g, "-")}`;
   const select = (
     <Select value={value} onValueChange={(v) => onChange(v as V)}>
       <SelectTrigger id={id} size={small ? "sm" : "default"} aria-label={hideLabel ? label : undefined} className="w-full">
-        <SelectValue />
+        <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
         {options.map(([v, t]) => (

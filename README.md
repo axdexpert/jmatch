@@ -1,10 +1,14 @@
 # jmatch
 
+[![Demo: a resume is dropped in, 5,000 jobs are scored against it, one job is opened and the resume is tailored for it. Lines the resume does not back up are left out.](brand/jmatch-demo.webp)](brand/jmatch-demo.mp4)
+
+<sub>The real app with its sample data, sped up. Select it for the full-quality video.</sub>
+
 A job list that scores every posting against your resume, says why, and tailors the resume for the ones worth applying to. You apply yourself, and each application is tracked.
 
 The question behind it: **how do you let software write about you without it making things up?** Every tailored line has to name the resume line it came from. Lines with a new number, name or tool are left out of the download until you confirm they're true.
 
-> No AI model runs, and nothing is searched or sent. Scores and drafts are written in advance in `apps/server/src/sample.ts` and `tailor.ts`, so the demo is free and behaves the same every time. Marta Reis, the companies and the jobs are made up.
+> Out of the box no AI model runs, and nothing is searched or sent. Scores and drafts are written in advance, so the demo is free and behaves the same every time. Marta Reis, the companies and the jobs are made up. To use it for your own job search, [connect Claude and TheirStack](#use-it-for-real).
 
 ## Run it
 
@@ -15,9 +19,85 @@ pnpm install
 pnpm dev        # http://localhost:5181
 ```
 
-Choose **Explore with sample data** to skip the set-up.
+Choose **Explore with sample data** to skip the set-up. 5,000 made-up jobs then come in at 500 a second. Scroll, search or open a job meanwhile: the bar under the list shows how few rows are really on the page.
 
 `pnpm build && pnpm start` runs the production build from one server on http://127.0.0.1:8788.
+
+## Use it for real
+
+You bring your own accounts, and both charge for use. [TheirStack](https://theirstack.com) finds the jobs. Claude reads each one, scores it against your resume, and writes the tailored version.
+
+**1. Make a settings file**
+
+```bash
+cp .env.example .env
+```
+
+`LIVE=1` in it is the switch. Without that line nothing is spent, even if your keys are set.
+
+**2. Connect Claude**
+
+Sign in with a [Claude Console](https://platform.claude.com) account. The server finds the sign-in by itself, so there is no key to copy:
+
+```bash
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+```
+
+The Console is separate from claude.ai and has its own billing. A claude.ai plan doesn't pay for this app directly, though [some plans include API credits](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers) you can claim. If you prefer a key, create one in the Console and put it in `.env` as `ANTHROPIC_API_KEY`.
+
+**3. Connect TheirStack**
+
+Create an API key in your TheirStack account and put it in `.env` as `THEIRSTACK_API_KEY`. You can skip this step: you can then still paste postings you found yourself, and Claude scores those.
+
+**4. Start it and add your resume**
+
+Run `pnpm dev`, go through the set-up, and choose **Find jobs**. If you opened the sample before, choose **Start as a new user** first. The sample is always scripted and never spends anything.
+
+| Setting                | What it does                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------ |
+| `LIVE`                 | `1` uses the real services                                                     |
+| `ANTHROPIC_API_KEY`    | Not needed after `ant auth login`                                              |
+| `THEIRSTACK_API_KEY`   | Needed to search for jobs                                                      |
+| `THEIRSTACK_LIMIT`     | The most jobs one search buys: 1 to 25, normally 10                            |
+| `THEIRSTACK_COUNTRIES` | Two-letter country codes, such as `PT,ES`. Leave it empty to search everywhere |
+
+**What it costs.** TheirStack takes one credit for each job it returns. Claude is asked once for each job scored and once for each resume written. Finishing the set-up runs the first search. After that a search runs only when you ask for one. Set `THEIRSTACK_COUNTRIES`, or you will also pay for remote jobs you can't take, such as ones only open in India. Jobs you already bought are left out of the next search, until the server restarts and forgets them.
+
+**What leaves your computer.** Claude gets your resume, your answers and the postings. TheirStack gets your job titles, your work set-up and the countries. Nothing is sent to employers.
+
+**If it doesn't work**, the page says which service turned you down, and the server's log has the full answer.
+
+The code is in `apps/server/src/live.ts`. To use another job board or model, write the same three functions: `find`, `score` and `write`.
+
+## The resume template and hiring software
+
+Many employers use an applicant tracking system (ATS). It takes the text out of your file, sorts it into fields such as name, employer and dates, and lets recruiters search and filter. A designed resume can look perfect and still arrive as nonsense: two columns get read across, text inside a picture is lost, and a heading like "My journey" isn't recognised as experience.
+
+jmatch takes your content out of the design and sets it again in one plain template:
+
+```mermaid
+flowchart LR
+  A["Your file<br/>PDF, Word or text"] --> B["Plain text"] --> C["Lines with a role:<br/>name, job, bullet, skill"]
+  C --> D["Each line is checked<br/>against your resume"] --> E["One template"] --> F["PDF or Word"]
+```
+
+| The template has                                              | Because                                                  |
+| ------------------------------------------------------------- | -------------------------------------------------------- |
+| One column, no tables or text boxes                           | The text is stored in the order you read it              |
+| Real text, never a picture of text                            | It can be selected, searched and copied out              |
+| Plain headings: Summary, Skills, Experience                   | They are the names software looks for                    |
+| Each job as `Role \| Company \| Dates` on its own line        | The three facts stay together                            |
+| Contact details in the page itself, not in a header or footer | Some software skips headers and footers                  |
+| Helvetica in the PDF, Arial in Word, simple bullets, no icons | Unusual fonts and symbols can turn into the wrong letter |
+| Special spaces, hyphens and arrows replaced by ordinary ones  | They can break a word in two for a search                |
+
+A browser test downloads the PDF, reads its text back, and fails if a section is missing or out of order.
+
+**Does it pass the ATS?** No template can promise that. There is no shared ATS score: every product works differently, and each employer sets its own filters. What the template does is make sure your words arrive complete and in order. The score in jmatch is something else: how well the job fits you, out of 100 (skills 40, level 25, what you want 20, place 15).
+
+**Where it can go wrong.** The text of a PDF with several columns is taken in the order the file stores it, which can be mixed up. Check it under **Profile**, **Text** and correct it there. A scan has no text, so paste it instead. The PDF only has Western European letters. For others, download the Word file.
+
+The template is `layOut`, `makePdf` and `makeDocx` in `apps/web/src/lib/resume-files.ts`.
 
 ## How it works
 
@@ -50,7 +130,11 @@ flowchart LR
 
 **Quick decisions without rollback code.** While a decision is being saved, the list is drawn from the pending mutation and the cache isn't touched. If the server refuses, the job is back where it was and the page says why.
 
-**The writer is never trusted.** `unsupported()` in `tailor.ts` checks each line against the resume on the server. It doesn't care who wrote the line, so a real model could replace the script without changing the check.
+**The writer is never trusted.** `unsupported()` in `tailor.ts` checks each line against the resume on the server. It doesn't care who wrote the line, so the script and Claude go through the same check.
+
+**The assistant advises, the person decides.** Anyone can disagree with the advice, and has to say why. The assistant's own advice and score stay on record beside it, each job lists who did what, and Insights shows whether disagreeing led to interviews and what the assistant keeps getting wrong. No reason is filled in by default, because a reason nobody chose would spoil that.
+
+**Dragging is never the only way.** Every card also moves from the keyboard and from its menu.
 
 **Every decision can be undone.** The server records each change, so undo restores what was there before instead of guessing it in the browser.
 
@@ -87,8 +171,13 @@ The browser tests need Chromium once: `pnpm exec playwright install chromium`.
 ## Limits
 
 - Everything lives in memory. A restart resets it, and everyone on the same server shares one workspace.
+- Alerts are only a preview. No email or message is sent, and searches don't run by themselves, also not in live mode.
 - There are no accounts, and the server only listens on this computer.
 - Jobs are live in every open tab. The profile, alerts and saved views catch up when you return to a tab.
 - The browser's own find (⌘F) only sees the rows that are drawn. The search box sees them all.
 - Browsers allow six connections to one HTTP/1.1 server, so a seventh open tab would wait. HTTP/2 lifts that.
 - One accessibility fault is let through on purpose: TwoUX's saved views are tabs that name a panel which isn't there. It needs fixing in TwoUX.
+
+## Licence
+
+The code in this repository is [MIT](LICENSE). The interface uses [TwoUX](https://www.npmjs.com/package/@twoux/ui), which is installed as a package and keeps its own licence. That one is free to use in your own products, but isn't open source: you may not republish TwoUX itself as a design system or component library.

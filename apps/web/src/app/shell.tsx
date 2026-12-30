@@ -9,6 +9,8 @@ import {
   EmptyHeader,
   EmptyTitle,
   PageHeader,
+  Segment,
+  SegmentedControl,
   SetupChecklist,
   SidebarItem,
   SidebarSection,
@@ -32,9 +34,10 @@ import {
   UserRound,
 } from "lucide-react";
 import { createContext, type MouseEvent, type ReactNode, type RefObject, use, useRef, useState } from "react";
-import type { Change, ListName } from "../api";
+import type { Change, ListName, NewOverrule } from "../api";
 import { useJobActions, useSettingsActions, useWorkspaceSwap } from "../data/actions";
 import { useJobs, useWorkspace } from "../data/queries";
+import { JobBoard } from "../jobs/job-board";
 import { exportCsv } from "../jobs/export-csv";
 import { QaPage } from "../qa/qa-page";
 import { InsightsPage } from "../jobs/insights-page";
@@ -42,7 +45,7 @@ import { JobPanel } from "../jobs/job-panel";
 import { type JobActions, JobTable } from "../jobs/job-table";
 import { type ListSearch, type PanelTab, readList, writeList } from "../jobs/list-state";
 import { ListTools } from "../jobs/list-views";
-import { groupMatches, isOpen, type Job, listOf, matchesFilters, plural, STATUS, type Status } from "../jobs/model";
+import { adviceOf, groupMatches, isOpen, type Job, listOf, matchesFilters, plural, STATUS, type Status, VERDICT } from "../jobs/model";
 import { ScoreJobDialog } from "../jobs/score-job-dialog";
 import { useMedia } from "../lib/shared";
 import { AlertsPage } from "../setup/alerts-page";
@@ -157,6 +160,11 @@ export function Shell() {
   const undo = async (change: Change, reopen?: string) => {
     await jobActions.undo(change).then(() => reopen && list.open(reopen), ignore);
   };
+  const overrule = async (job: Job, body: NewOverrule) => {
+    const change = await jobActions.overrule(job.id, body);
+    const [now] = change.jobs;
+    if (now) undoable(`${job.title}: advice is now ${VERDICT[adviceOf(now)]}`, () => void undo(change));
+  };
   const remove = async (ids: string[]) => {
     const gone = jobs.filter((job) => ids.includes(job.id));
     if (list.job && ids.includes(list.job.id)) openNext(list.job.id);
@@ -190,7 +198,7 @@ export function Shell() {
     if (!job) return;
     openJob(job);
     toast.success(to === "tracker" ? `Added as applied, scored ${job.score} of 100` : `Scored ${job.score} of 100, added to Matches`, {
-      description: "In this demo, the score is a sample.",
+      description: workspace.live ? undefined : "In this demo, the score is a sample.",
     });
   };
 
@@ -304,7 +312,11 @@ export function Shell() {
                     <SidebarItem key="sample" label="Restore sample data" icon={<RotateCcw />} onClick={restoreSample} />,
                   ]}
                 </SidebarSection>
-                <p className="px-inline text-sm text-ink-2">Sample data only. Nothing is searched or sent.</p>
+                <p className="px-inline text-sm text-ink-2">
+                  {workspace.live
+                    ? "Live. Searches and scores spend your credits. Alerts aren’t sent."
+                    : "Sample data only. Nothing is searched or sent."}
+                </p>
                 <div className="flex items-center gap-tight">
                   <ThemeSwitcher />
                   {sidebarShown && (
@@ -344,6 +356,7 @@ export function Shell() {
                 onOpen={list.open}
                 onClose={list.close}
                 decide={(status) => list.job && actions.decide([list.job.id], status)}
+                onOverrule={overrule}
                 onRemove={() => list.job && actions.remove([list.job.id])}
               />
             )
@@ -388,6 +401,19 @@ export function ListRoute() {
       onState={list.saveViews}
       jobs={list.found}
       onOpen={list.openView}
+      aside={
+        tracker && (
+          <SegmentedControl
+            size="sm"
+            aria-label="Layout"
+            value={list.state.board ? "board" : "list"}
+            onValueChange={(layout) => list.setBoard(layout === "board")}
+          >
+            <Segment value="list">List</Segment>
+            <Segment value="board">Board</Segment>
+          </SegmentedControl>
+        )
+      }
     />
   );
   return (
@@ -448,7 +474,15 @@ export function ListRoute() {
         />
       )}
       <div className="pb-page">
-        {list.shown.length ? (
+        {list.shown.length && tracker && list.state.board ? (
+          <JobBoard
+            jobs={list.shown}
+            selected={list.job?.id ?? null}
+            onOpen={(id) => list.open(id)}
+            hrefOf={(jobId) => router.buildLocation({ to: JOB_PATH.tracker, params: { jobId }, search: list.search }).href}
+            onMove={(id, status) => actions.decide([id], status)}
+          />
+        ) : list.shown.length ? (
           <JobTable
             key={list.name}
             tracker={tracker}

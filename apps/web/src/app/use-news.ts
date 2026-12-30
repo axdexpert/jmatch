@@ -1,12 +1,13 @@
 import { toast } from "@twoux/ui";
 import { useEffect, useRef } from "react";
-import { useJobs } from "../data/queries";
+import { useJobs, useWorkspace } from "../data/queries";
 import { matchesFilters, matchesSearch, plural } from "../jobs/model";
 import type { List } from "./use-list";
 
 /** Says when work on the server is done. It compares what is there now with what was there before, so it doesn't matter who started it. */
 export function useNews(matches: Pick<List, "name" | "state" | "showAll">): void {
   const { jobs, search } = useJobs();
+  const { live } = useWorkspace();
   const before = useRef<{ searching: boolean; tailoring: string[] }>({ searching: false, tailoring: [] });
 
   useEffect(() => {
@@ -19,10 +20,14 @@ export function useNews(matches: Pick<List, "name" | "state" | "showAll">): void
       const { filters, query } = matches.state;
       const hidden =
         matches.name === "matches" ? found.filter((job) => !matchesFilters(job, filters) || !matchesSearch(job, query)).length : 0;
-      if (found.length === 0) toast("No new jobs since the last check");
+      if (search.problem)
+        toast.error(found.length > 0 ? `${plural(found.length, "job")} scored, then something went wrong` : "The search didn’t finish", {
+          description: search.problem,
+        });
+      else if (found.length === 0) toast("No new jobs since the last check");
       else if (found.length === jobs.length)
         toast.success(`${plural(found.length, "job")} scored`, {
-          description: "In this demo, these are the same sample jobs whatever you answer.",
+          description: live ? undefined : "In this demo, these are the same sample jobs whatever you answer.",
         });
       else
         toast.success(
@@ -33,7 +38,13 @@ export function useNews(matches: Pick<List, "name" | "state" | "showAll">): void
         );
     }
 
-    const ready = jobs.filter((job) => tailoring.includes(job.id) && !job.tailoring && job.resume);
+    const written = jobs.filter((job) => tailoring.includes(job.id) && !job.tailoring);
+    const failed = written.filter((job) => job.problem);
+    if (failed.length > 0)
+      toast.error(failed.length === 1 ? `Resume for ${failed[0]?.company} not written` : `${failed.length} resumes not written`, {
+        description: failed[0]?.problem,
+      });
+    const ready = written.filter((job) => job.resume && !job.problem);
     if (ready.length > 0)
       toast.success(
         ready.length === 1

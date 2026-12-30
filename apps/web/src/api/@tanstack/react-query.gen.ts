@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { causeTrouble, decideJobs, dropConnections, editJob, findManyJobs, finishOnboarding, getExample, getTrouble, getWorkspace, listJobs, type Options, removeJobs, restorePrevious, scorePosting, showGuide, startAsNewUser, startSearch, tailorResumes, undoChange, updateProfile, updateViews, useSampleData } from '../sdk.gen';
-import type { CauseTroubleData, CauseTroubleError, CauseTroubleResponse, DecideJobsData, DecideJobsError, DecideJobsResponse, DropConnectionsData, DropConnectionsError, DropConnectionsResponse, EditJobData, EditJobError, EditJobResponse, FindManyJobsData, FindManyJobsError, FindManyJobsResponse, FinishOnboardingData, FinishOnboardingError, FinishOnboardingResponse, GetExampleData, GetExampleResponse, GetTroubleData, GetTroubleResponse, GetWorkspaceData, GetWorkspaceError, GetWorkspaceResponse, ListJobsData, ListJobsResponse, RemoveJobsData, RemoveJobsError, RemoveJobsResponse, RestorePreviousData, RestorePreviousError, RestorePreviousResponse, ScorePostingData, ScorePostingError, ScorePostingResponse, ShowGuideData, ShowGuideError, ShowGuideResponse, StartAsNewUserData, StartAsNewUserError, StartAsNewUserResponse, StartSearchData, StartSearchResponse, TailorResumesData, TailorResumesError, TailorResumesResponse, UndoChangeData, UndoChangeError, UndoChangeResponse, UpdateProfileData, UpdateProfileError, UpdateProfileResponse, UpdateViewsData, UpdateViewsError, UpdateViewsResponse, UseSampleDataData, UseSampleDataError, UseSampleDataResponse } from '../types.gen';
+import { causeTrouble, decideJobs, dropConnections, editJob, findManyJobs, finishOnboarding, getExample, getTrouble, getWorkspace, listJobs, type Options, overruleAdvice, removeJobs, restorePrevious, scorePosting, showGuide, startAsNewUser, startSearch, tailorResumes, undoChange, updateProfile, updateViews, useSampleData } from '../sdk.gen';
+import type { CauseTroubleData, CauseTroubleError, CauseTroubleResponse, DecideJobsData, DecideJobsError, DecideJobsResponse, DropConnectionsData, DropConnectionsError, DropConnectionsResponse, EditJobData, EditJobError, EditJobResponse, FindManyJobsData, FindManyJobsError, FindManyJobsResponse, FinishOnboardingData, FinishOnboardingError, FinishOnboardingResponse, GetExampleData, GetExampleResponse, GetTroubleData, GetTroubleResponse, GetWorkspaceData, GetWorkspaceError, GetWorkspaceResponse, ListJobsData, ListJobsResponse, OverruleAdviceData, OverruleAdviceError, OverruleAdviceResponse, RemoveJobsData, RemoveJobsError, RemoveJobsResponse, RestorePreviousData, RestorePreviousError, RestorePreviousResponse, ScorePostingData, ScorePostingError, ScorePostingResponse, ShowGuideData, ShowGuideError, ShowGuideResponse, StartAsNewUserData, StartAsNewUserError, StartAsNewUserResponse, StartSearchData, StartSearchResponse, TailorResumesData, TailorResumesError, TailorResumesResponse, UndoChangeData, UndoChangeError, UndoChangeResponse, UpdateProfileData, UpdateProfileError, UpdateProfileResponse, UpdateViewsData, UpdateViewsError, UpdateViewsResponse, UseSampleDataData, UseSampleDataError, UseSampleDataResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -86,6 +86,20 @@ export const decideJobsMutation = (options?: Partial<Options<DecideJobsData>>): 
     const mutationOptions: UseMutationOptions<DecideJobsResponse, DecideJobsError, Options<DecideJobsData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await decideJobs({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const overruleAdviceMutation = (options?: Partial<Options<OverruleAdviceData>>): UseMutationOptions<OverruleAdviceResponse, OverruleAdviceError, Options<OverruleAdviceData>> => {
+    const mutationOptions: UseMutationOptions<OverruleAdviceResponse, OverruleAdviceError, Options<OverruleAdviceData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await overruleAdvice({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

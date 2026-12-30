@@ -1,0 +1,6 @@
+{
+  "primary": "#F54900",
+  "radius": { "xs": 4, "sm": 6, "md": 8 },
+  "font": "Geist",
+  "motion": { "tempo": 1, "character": "standard" }
+}

@@ -8,6 +8,22 @@ export const zVerdict = z.enum([
     'skip'
 ]);
 
+export const zReason = z.enum([
+    'skills',
+    'level',
+    'pay',
+    'place',
+    'company',
+    'other'
+]);
+
+export const zOverrule = z.object({
+    verdict: zVerdict.nullable(),
+    reason: zReason.nullable(),
+    note: z.string(),
+    at: z.int()
+});
+
 export const zStatus = z.enum([
     'new',
     'saved',
@@ -58,6 +74,7 @@ export const zJob = z.object({
     }),
     score: z.int().gte(0).lte(100),
     verdict: zVerdict,
+    overrules: z.array(zOverrule),
     blocker: z.string(),
     why: z.array(z.string()),
     gaps: z.array(z.string()),
@@ -71,6 +88,7 @@ export const zJob = z.object({
         at: z.int()
     })),
     tailoring: z.boolean(),
+    problem: z.string().optional(),
     resume: zTailoredResume.optional()
 });
 
@@ -78,7 +96,8 @@ export const zSearch = z.object({
     running: z.boolean(),
     done: z.int(),
     total: z.int(),
-    found: z.array(z.string())
+    found: z.array(z.string()),
+    problem: z.string().optional()
 });
 
 export const zJobList = z.object({
@@ -120,6 +139,12 @@ export const zJobIds = z.object({
 export const zDecision = zJobIds.and(z.object({
     status: zStatus
 }));
+
+export const zNewOverrule = z.object({
+    verdict: zVerdict.nullable(),
+    reason: zReason.nullable(),
+    note: z.string().max(300)
+});
 
 export const zSearchUpdate = z.object({
     version: z.int(),
@@ -221,6 +246,7 @@ export const zWorkspace = z.object({
     onboarding: z.boolean(),
     guide: z.boolean(),
     hasPrevious: z.boolean(),
+    live: z.boolean(),
     qaTools: z.boolean()
 });
 
@@ -312,6 +338,17 @@ export const zDecideJobsBody = zDecision;
  */
 export const zDecideJobsResponse = zChange;
 
+export const zOverruleAdviceBody = zNewOverrule;
+
+export const zOverruleAdvicePath = z.object({
+    id: z.string()
+});
+
+/**
+ * What changed
+ */
+export const zOverruleAdviceResponse = zChange;
+
 export const zRemoveJobsBody = zJobIds;
 
 /**
@@ -395,6 +432,10 @@ export const zFinishOnboardingResponse = zWorkspace;
  * The workspace as it is now
  */
 export const zStartAsNewUserResponse = zWorkspace;
+
+export const zUseSampleDataQuery = z.object({
+    jobs: z.int().gte(0).lte(5000).nullish().default(0)
+});
 
 /**
  * The workspace as it is now

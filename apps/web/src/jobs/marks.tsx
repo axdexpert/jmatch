@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { type Group, type Job, STATUS, type Status, VERDICT } from "./model";
+import { adviceOf, type Group, type Job, STATUS, type Status, VERDICT } from "./model";
 
 /**
  * Colour lives in these small marks; the text beside them stays neutral.
@@ -8,31 +8,30 @@ import { type Group, type Job, STATUS, type Status, VERDICT } from "./model";
 const ADVICE_COLOUR: Record<Job["verdict"], string> = { apply: "text-c6", maybe: "text-c4", skip: "text-ink-3" };
 
 /** The score as a ring that fills up, coloured by the advice. `advice` spells the advice out in the same pill. */
-export const Score = ({ job, advice }: { job: Job; advice?: boolean }) => (
-  <span
-    className="tabular inline-flex h-6 shrink-0 items-center gap-control rounded-full border border-line bg-surface px-inline text-sm font-medium text-ink"
-    title={VERDICT[job.verdict]}
-  >
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.5"
-      aria-hidden="true"
-      data-mark={job.verdict}
-      className={`size-4 shrink-0 -rotate-90 ${ADVICE_COLOUR[job.verdict]}`}
+export const Score = ({ job, advice }: { job: Job; advice?: boolean }) => {
+  const verdict = adviceOf(job);
+  return (
+    <span
+      className="tabular inline-flex h-6 shrink-0 items-center gap-control rounded-full border border-line bg-surface px-inline text-sm font-medium text-ink"
+      title={VERDICT[verdict]}
     >
-      <circle cx="8" cy="8" r="6" opacity="0.2" />
-      <circle cx="8" cy="8" r="6" pathLength="100" strokeDasharray={`${job.score} 100`} />
-    </svg>
-    {job.score}
-    {advice ? (
-      <span className="font-normal text-ink-2">{VERDICT[job.verdict]}</span>
-    ) : (
-      <span className="sr-only">, {VERDICT[job.verdict]}</span>
-    )}
-  </span>
-);
+      <svg
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        aria-hidden="true"
+        data-mark={verdict}
+        className={`size-4 shrink-0 -rotate-90 ${ADVICE_COLOUR[verdict]}`}
+      >
+        <circle cx="8" cy="8" r="6" opacity="0.2" />
+        <circle cx="8" cy="8" r="6" pathLength="100" strokeDasharray={`${job.score} 100`} />
+      </svg>
+      {job.score}
+      {advice ? <span className="font-normal text-ink-2">{VERDICT[verdict]}</span> : <span className="sr-only">, {VERDICT[verdict]}</span>}
+    </span>
+  );
+};
 
 type Mark = { colour: string; fill?: number; done?: ReactNode; dashed?: boolean };
 const CHECK = <path d="M5 8.2 7.1 10.3 11 6" />;
@@ -42,7 +41,7 @@ const DASH = <path d="M5.3 8h5.4" />;
 const STATUS_MARK: Record<Status, Mark> = {
   new: { colour: "text-ink-3", dashed: true },
   saved: { colour: "text-ink-3" },
-  opened: { colour: "text-c1", fill: 50 },
+  opened: { colour: "text-c7", fill: 50 },
   applied: { colour: "text-c4", fill: 33 },
   interview: { colour: "text-c6", fill: 66 },
   offer: { colour: "text-c6", done: CHECK },

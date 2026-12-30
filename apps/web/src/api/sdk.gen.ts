@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CauseTroubleData, CauseTroubleErrors, CauseTroubleResponses, DecideJobsData, DecideJobsErrors, DecideJobsResponses, DropConnectionsData, DropConnectionsErrors, DropConnectionsResponses, EditJobData, EditJobErrors, EditJobResponses, FindManyJobsData, FindManyJobsErrors, FindManyJobsResponses, FinishOnboardingData, FinishOnboardingErrors, FinishOnboardingResponses, GetExampleData, GetExampleResponses, GetTroubleData, GetTroubleResponses, GetWorkspaceData, GetWorkspaceErrors, GetWorkspaceResponses, ListJobsData, ListJobsResponses, RemoveJobsData, RemoveJobsErrors, RemoveJobsResponses, RestorePreviousData, RestorePreviousErrors, RestorePreviousResponses, ScorePostingData, ScorePostingErrors, ScorePostingResponses, ShowGuideData, ShowGuideErrors, ShowGuideResponses, StartAsNewUserData, StartAsNewUserErrors, StartAsNewUserResponses, StartSearchData, StartSearchResponses, StreamEventsData, StreamEventsErrors, StreamEventsResponse, StreamEventsResponses, TailorResumesData, TailorResumesErrors, TailorResumesResponses, UndoChangeData, UndoChangeErrors, UndoChangeResponses, UpdateProfileData, UpdateProfileErrors, UpdateProfileResponses, UpdateViewsData, UpdateViewsErrors, UpdateViewsResponses, UseSampleDataData, UseSampleDataErrors, UseSampleDataResponses } from './types.gen';
+import type { CauseTroubleData, CauseTroubleErrors, CauseTroubleResponses, DecideJobsData, DecideJobsErrors, DecideJobsResponses, DropConnectionsData, DropConnectionsErrors, DropConnectionsResponses, EditJobData, EditJobErrors, EditJobResponses, FindManyJobsData, FindManyJobsErrors, FindManyJobsResponses, FinishOnboardingData, FinishOnboardingErrors, FinishOnboardingResponses, GetExampleData, GetExampleResponses, GetTroubleData, GetTroubleResponses, GetWorkspaceData, GetWorkspaceErrors, GetWorkspaceResponses, ListJobsData, ListJobsResponses, OverruleAdviceData, OverruleAdviceErrors, OverruleAdviceResponses, RemoveJobsData, RemoveJobsErrors, RemoveJobsResponses, RestorePreviousData, RestorePreviousErrors, RestorePreviousResponses, ScorePostingData, ScorePostingErrors, ScorePostingResponses, ShowGuideData, ShowGuideErrors, ShowGuideResponses, StartAsNewUserData, StartAsNewUserErrors, StartAsNewUserResponses, StartSearchData, StartSearchResponses, StreamEventsData, StreamEventsErrors, StreamEventsResponse, StreamEventsResponses, TailorResumesData, TailorResumesErrors, TailorResumesResponses, UndoChangeData, UndoChangeErrors, UndoChangeResponses, UpdateProfileData, UpdateProfileErrors, UpdateProfileResponses, UpdateViewsData, UpdateViewsErrors, UpdateViewsResponses, UseSampleDataData, UseSampleDataErrors, UseSampleDataResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -40,6 +40,15 @@ export const editJob = <ThrowOnError extends boolean = false>(options: Options<E
 
 export const decideJobs = <ThrowOnError extends boolean = false>(options: Options<DecideJobsData, ThrowOnError>): RequestResult<DecideJobsResponses, DecideJobsErrors, ThrowOnError> => (options.client ?? client).post<DecideJobsResponses, DecideJobsErrors, ThrowOnError>({
     url: '/api/jobs/decide',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+export const overruleAdvice = <ThrowOnError extends boolean = false>(options: Options<OverruleAdviceData, ThrowOnError>): RequestResult<OverruleAdviceResponses, OverruleAdviceErrors, ThrowOnError> => (options.client ?? client).post<OverruleAdviceResponses, OverruleAdviceErrors, ThrowOnError>({
+    url: '/api/jobs/{id}/overrule',
     ...options,
     headers: {
         'Content-Type': 'application/json',

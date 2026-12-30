@@ -136,6 +136,9 @@ function RowMenu({
   );
 }
 
+/** From here on it is worth saying that only part of the list is drawn. */
+const LONG = 200;
+
 type Line = { key: string; group: Group & { id: Exclude<Group["id"], "all"> } } | { key: string; job: Job; index: number };
 const isJobKey = (key: string) => key.startsWith("job:");
 
@@ -406,6 +409,15 @@ export function JobTable({ label, groups, order, selected, onOpen, tracker, sort
           {space(below)}
         </TableBody>
       </Table>
+      {lines.length > LONG && (
+        <p
+          data-drawn
+          className="tabular sticky bottom-0 z-10 flex flex-wrap gap-x-inline border-t border-line bg-surface px-page py-control text-sm text-ink-2"
+        >
+          <span className="font-medium text-ink">{jobs.length.toLocaleString("en-GB")} jobs</span>
+          <span>{drawn.length} rows drawn. The rest are added as you scroll.</span>
+        </p>
+      )}
       <AlertDialog open={confirm} onOpenChange={setConfirm}>
         <AlertDialogContent>
           <AlertDialogHeader>

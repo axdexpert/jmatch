@@ -26,6 +26,10 @@ import { JOB_PATH, LIST_PATH } from "./navigation";
 
 const lastChange = (job: Job) => job.history.at(-1)?.at ?? job.addedAt;
 
+/** On the board, next and previous go down a column before they go to the next one. */
+const byColumn = (jobs: Job[], board: boolean) =>
+  board ? [...jobs].sort((a, b) => LIST_STATUSES.tracker.indexOf(a.status) - LIST_STATUSES.tracker.indexOf(b.status)) : jobs;
+
 function fieldsFor(list: ListName, found: Job[], filters: Filters): FilterFieldDef[] {
   // Each value says how many jobs it would show together with the other filters.
   // Counted in one pass for each filter: this runs again with every score that comes in.
@@ -78,9 +82,11 @@ export function useList(name: ListName) {
   const state = readList(search, views[name]);
   const all = jobs.filter((job) => isOpen(job) === (name === "matches"));
   const found = all.filter((job) => matchesSearch(job, state.query));
-  // Tailoring the open job can take it out of a "not tailored" filter. It stays until it is closed, so its result is seen.
+  // Tailoring the open job, or changing its advice, can take it out of a filter. It stays until it is closed, so the result is seen.
   const visible = found.filter(
-    (job) => matchesFilters(job, state.filters) || (job.id === jobId && matchesFilters(job, state.filters, "resume")),
+    (job) =>
+      matchesFilters(job, state.filters) ||
+      (job.id === jobId && ["resume", "advice"].some((field) => matchesFilters(job, state.filters, field))),
   );
   const groups: Group[] =
     name === "tracker"
@@ -88,9 +94,12 @@ export function useList(name: ListName) {
           {
             id: "all",
             label: "",
-            jobs: sortJobs(
-              [...visible].sort((a, b) => lastChange(b) - lastChange(a)),
-              state.sort,
+            jobs: byColumn(
+              sortJobs(
+                [...visible].sort((a, b) => lastChange(b) - lastChange(a)),
+                state.sort,
+              ),
+              state.board,
             ),
           },
         ]
@@ -147,6 +156,7 @@ export function useList(name: ListName) {
     setFilters: (filters: Filters) => show({ filters }),
     setSort: (sort: ListState["sort"]) =>
       void navigate({ to: ".", search: { ...writeList({ ...state, sort }), ...(search.tab && { tab: search.tab }) }, replace: true }),
+    setBoard: (board: boolean) => show({ board }),
     showAll: () => show({ filters: {}, query: "" }),
     openView: (view: View, changes?: Pick<ListState, "filters" | "sort">) =>
       show({ view, filters: view.filters, sort: view.sort, ...changes }),

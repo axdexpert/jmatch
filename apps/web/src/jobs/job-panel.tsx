@@ -41,10 +41,11 @@ import type { JobPatch, ResumeLine, TailoredResume } from "../api";
 import { useKeys } from "../app/keyboard";
 import { useJobEdit } from "../data/use-job-edit";
 import { Bullets, Picker, Section, useMedia } from "../lib/shared";
+import { Advice, type OnOverrule, WhoDidWhat } from "./advice";
 import { DownloadItems, downloadResume } from "./download";
 import type { PanelTab } from "./list-state";
 import { Score, StatusLabel } from "./marks";
-import { isOpen, isUndecided, type Job, plural, postingLabel, SCORE_PARTS, type Status, STATUS_OPTIONS, VERDICT } from "./model";
+import { isOpen, isUndecided, type Job, plural, postingLabel, SCORE_PARTS, type Status, STATUS_OPTIONS } from "./model";
 import { Place } from "./place";
 import { TailoredPreview } from "./resume-preview";
 
@@ -190,6 +191,7 @@ export function JobPanel({
   onClose,
   decide,
   onRemove,
+  onOverrule,
 }: {
   job: Job;
   list: Job[];
@@ -200,6 +202,7 @@ export function JobPanel({
   onClose: () => void;
   decide: (s: Status) => void;
   onRemove: () => void;
+  onOverrule: OnOverrule;
 }) {
   const update = useJobEdit(job.id);
   const busy = job.tailoring;
@@ -224,7 +227,6 @@ export function JobPanel({
     0,
     list.findIndex((j) => j.id === job.id),
   );
-  const advice = VERDICT[job.verdict];
   const facts: [string, ReactNode, ReactNode][] = [
     ["Company", <Building2 />, job.company],
     ["Place", <MapPin />, <Place location={job.location} />],
@@ -250,8 +252,6 @@ export function JobPanel({
           ] as [string, ReactNode, ReactNode],
         ]),
   ];
-  // "Apply." under a pill that already says Apply adds nothing.
-  const next = job.blocker || (job.advice.replace(/\.$/, "") === advice ? "" : job.advice);
   const step = (d: number) => {
     const next = list[index + d];
     if (next) onOpen(next.id);
@@ -369,11 +369,7 @@ export function JobPanel({
           <TabsTrigger value="tracking">Tracking</TabsTrigger>
         </TabsList>
         <TabsContent value="fit" className="grid gap-group">
-          {next && (
-            <Section title="What to do">
-              <p className="text-base text-ink">{next}</p>
-            </Section>
-          )}
+          <Advice key={job.id} job={job} onOverrule={onOverrule} />
           <Section title="Why it fits">
             <Bullets items={job.why} />
           </Section>
@@ -446,20 +442,7 @@ export function JobPanel({
             <FieldLabel htmlFor="notes">Notes</FieldLabel>
             <Textarea id="notes" rows={3} value={job.notes} onChange={(e) => update({ notes: e.target.value })} />
           </Field>
-          <Section title="History">
-            <ol className="grid gap-tight text-base text-ink-2">
-              {[...job.history].reverse().map((h, i) => (
-                <li key={i} className="flex justify-between gap-inline">
-                  <span className="text-ink">
-                    <StatusLabel status={h.status}>
-                      {h.status === "new" ? "Found" : h.status === "opened" ? "Posting opened" : undefined}
-                    </StatusLabel>
-                  </span>
-                  <Timestamp value={new Date(h.at)} format="date" />
-                </li>
-              ))}
-            </ol>
-          </Section>
+          <WhoDidWhat job={job} />
           <Button variant="outline" size="sm" className="justify-self-start" onClick={onRemove}>
             <Trash2 />
             Remove job

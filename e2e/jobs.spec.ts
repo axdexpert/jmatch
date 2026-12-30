@@ -63,6 +63,37 @@ test("tailoring leaves out unsupported lines and downloads a PDF", async ({ page
   expect((await readFile(await file.path())).subarray(0, 5).toString()).toBe("%PDF-");
 });
 
+test("software reads the downloaded PDF in the right order, with standard headings", async ({ page }, info) => {
+  await page.goto("/matches/a1");
+  await panel(page).getByRole("button", { name: "Tailor resume" }).click();
+  await expect(panel(page).getByText("2 lines not found in your resume.")).toBeVisible();
+  const download = page.waitForEvent("download");
+  await panel(page).getByRole("button", { name: "Download resume", exact: true }).click();
+  const path = info.outputPath("resume.pdf");
+  await (await download).saveAs(path);
+
+  // Read back the way hiring software does: only the text inside the file, in the order it is stored.
+  await page.goto("/profile");
+  await page.locator("#resume-file").setInputFiles(path);
+  await expect(page.locator("[data-attached]")).toContainText("resume.pdf");
+  await page.getByRole("radio", { name: "Text", exact: true }).click();
+  const text = await page.getByLabel("Resume text").inputValue();
+  const order = [
+    "Marta Reis",
+    "marta.reis@example.com",
+    "Summary",
+    "Skills",
+    "Experience",
+    "Senior Product Designer | Northwind Billing | 2022 - 2026",
+  ];
+  order.push("Product Designer | Tidal Freight | 2019 - 2022", "Education", "Languages");
+  const lines = text.split("\n").map((line) => line.trim());
+  const at = order.map((start) => lines.findIndex((line) => line.startsWith(start)));
+  expect(at).not.toContain(-1);
+  expect(at).toEqual([...at].sort((a, b) => a - b));
+  expect(text).not.toContain("Led a team of 4 designers");
+});
+
 test("tailoring carries on through a reload", async ({ page }) => {
   await page.goto("/matches/a1?tab=resume");
   await panel(page).getByRole("button", { name: "Tailor resume" }).click();
@@ -151,6 +182,37 @@ test("someone new sets up, finds jobs, and can go back", async ({ page, request 
   await expect(page.getByRole("heading", { name: "Add your resume" })).toBeVisible();
   await page.getByRole("button", { name: "Back to where you were" }).click();
   await expect(page.getByRole("table").getByRole("link")).toHaveCount(5);
+});
+
+test("set-up shows the attached resume, not its text, also after a reload", async ({ page, request }) => {
+  await request.post("/api/workspace/new-user");
+  await page.goto("/setup");
+  await page.getByRole("button", { name: "Use a sample resume" }).click();
+  const attached = page.locator("[data-attached]");
+  await expect(attached).toContainText("Sample resume");
+  await expect.poll(async () => (await (await request.get("/api/workspace")).json()).profile.resume.length).toBeGreaterThan(0);
+  await page.reload();
+  await expect(attached).toBeVisible();
+  await expect(page.getByLabel("Resume text")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Remove resume" }).click();
+  await expect(attached).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Paste text instead" })).toBeFocused();
+  await page.getByRole("button", { name: "Paste text instead" }).click();
+  await page.getByLabel("Resume text").fill("Product designer with seven years in B2B software. ".repeat(3));
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(attached).toContainText("Pasted as text");
+  await page.getByRole("button", { name: "Edit text" }).click();
+  await expect(page.getByLabel("Resume text")).toBeFocused();
+});
+
+test("the sample brings in 5,000 jobs while you look at them, and draws only a screenful", async ({ page }) => {
+  await page.goto("/matches");
+  await page.getByRole("button", { name: "Restore sample data" }).click();
+  await expect(page.getByText(/^Scored [\d,]+ of 5,000$/)).toBeVisible();
+  await expect(page.locator("[data-drawn]")).toContainText(/^5,005 jobs/, { timeout: 15_000 });
+  expect(await page.getByRole("table").getByRole("row").count()).toBeLessThan(60);
 });
 
 test("settings keep unsaved answers between pages", async ({ page }) => {

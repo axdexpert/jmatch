@@ -1,5 +1,5 @@
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@twoux/ui";
-import { FileText, Maximize2 } from "lucide-react";
+import { Check, FileText, Maximize2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { Profile } from "../api";
 import { type Block, layOut } from "../lib/resume-files";
@@ -17,12 +17,7 @@ export function describeResume({ file, resume }: Profile): { name: string; detai
   const added = new Date(file.at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
   return {
     name: file.name,
-    details: [
-      KIND[file.name.split(".").pop()?.toLowerCase() ?? ""],
-      file.pages && plural(file.pages, "page"),
-      size(file.size),
-      `added ${added}`,
-    ]
+    details: [KIND[file.name.split(".").pop()?.toLowerCase() ?? ""], file.pages && plural(file.pages, "page"), size(file.size), `${added}`]
       .filter(Boolean)
       .join(", "),
   };
@@ -207,22 +202,36 @@ export function ResumePreview({ profile }: { profile: Profile }) {
   );
 }
 export const TailoredPreview = ({ job }: { job: Job }) => (
-  <Preview title={`Resume for ${job.company}`} details={job.title} caption="As downloaded, without page breaks.">
+  <Preview
+    title={`Resume for ${job.company}`}
+    details={job.title}
+    caption="As downloaded: one column, real text and standard headings, so hiring software can read it."
+  >
     <TailoredPage job={job} />
   </Preview>
 );
 
-export function ResumeName({ profile }: { profile: Profile }) {
+/** The resume in use, filled in green so it is seen at a glance. Buttons that act on it go inside. */
+export function AttachedResume({ profile, children }: { profile: Profile; children?: ReactNode }) {
   const { name, details } = describeResume(profile);
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-inline">
-      <FileText aria-hidden="true" className="size-4 shrink-0 text-ink-3" />
-      <div className="grid min-w-0">
+    <div data-attached className="flex min-w-0 items-center gap-inline rounded-sm border border-ok-line bg-ok-bg p-inline">
+      <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xs border border-line bg-surface text-c1">
+        <FileText className="size-5" />
+      </span>
+      <div className="grid min-w-0 flex-1">
         <span title={name} className="truncate text-base font-medium text-ink">
           {name}
         </span>
-        <span className="text-sm text-ink-2">{details}</span>
+        <span className="flex flex-wrap items-center gap-x-control text-sm text-ink-2">
+          <span className="inline-flex items-center gap-hair font-medium text-ok">
+            <Check aria-hidden="true" className="size-3.5" />
+            Added
+          </span>
+          {details}
+        </span>
       </div>
+      {children}
     </div>
   );
 }

@@ -86,6 +86,12 @@
           "verdict": {
             "$ref": "#/components/schemas/Verdict"
           },
+          "overrules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Overrule"
+            }
+          },
           "blocker": {
             "type": "string"
           },
@@ -140,6 +146,9 @@
           "tailoring": {
             "type": "boolean"
           },
+          "problem": {
+            "type": "string"
+          },
           "resume": {
             "$ref": "#/components/schemas/TailoredResume"
           }
@@ -156,6 +165,7 @@
           "parts",
           "score",
           "verdict",
+          "overrules",
           "blocker",
           "why",
           "gaps",
@@ -174,6 +184,54 @@
           "apply",
           "maybe",
           "skip"
+        ]
+      },
+      "Overrule": {
+        "type": "object",
+        "properties": {
+          "verdict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Verdict"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "at": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "verdict",
+          "reason",
+          "note",
+          "at"
+        ]
+      },
+      "Reason": {
+        "type": "string",
+        "enum": [
+          "skills",
+          "level",
+          "pay",
+          "place",
+          "company",
+          "other"
         ]
       },
       "Status": {
@@ -267,6 +325,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "problem": {
+            "type": "string"
           }
         },
         "required": [
@@ -401,6 +462,40 @@
         },
         "required": [
           "ids"
+        ]
+      },
+      "NewOverrule": {
+        "type": "object",
+        "properties": {
+          "verdict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Verdict"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "verdict",
+          "reason",
+          "note"
         ]
       },
       "SearchUpdate": {
@@ -551,6 +646,9 @@
           "hasPrevious": {
             "type": "boolean"
           },
+          "live": {
+            "type": "boolean"
+          },
           "qaTools": {
             "type": "boolean"
           }
@@ -561,6 +659,7 @@
           "onboarding",
           "guide",
           "hasPrevious",
+          "live",
           "qaTools"
         ]
       },
@@ -1133,6 +1232,63 @@
         }
       }
     },
+    "/api/jobs/{id}/overrule": {
+      "post": {
+        "operationId": "overruleAdvice",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewOverrule"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Change"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It is no longer there",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/jobs/remove": {
       "post": {
         "operationId": "removeJobs",
@@ -1621,6 +1777,22 @@
     "/api/workspace/sample": {
       "post": {
         "operationId": "useSampleData",
+        "parameters": [
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 5000,
+              "default": 0
+            },
+            "required": false,
+            "name": "jobs",
+            "in": "query"
+          }
+        ],
         "responses": {
           "200": {
             "description": "The workspace as it is now",

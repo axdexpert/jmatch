@@ -3,7 +3,7 @@ import type { Job, ResumeLine, TailoredResume } from "./schema.ts";
 
 /** A line a writer (here a script, later a model) proposes, and the resume line it says it came from. */
 type Claim = { text: string; source: string };
-type Draft = {
+export type Draft = {
   name: string;
   contact: string;
   summary: string;

@@ -19,9 +19,10 @@ import {
 import { useState } from "react";
 import { flushSync } from "react-dom";
 import type { Profile } from "../api";
-import { ResumeName, ResumePreview } from "../jobs/resume-preview";
+import { AttachedResume, ResumePreview } from "../jobs/resume-preview";
 import { Picker, same } from "../lib/shared";
 import { SETUPS } from "./answers";
+import { useWorkspace } from "../data/queries";
 import type { SetDraft } from "./draft";
 import { matchPlace, placeOptions } from "./places";
 import { isResume, useResumeUpload } from "./resume-upload";
@@ -30,6 +31,7 @@ import { avoidOptions, mustOptions } from "./wishes";
 
 export function ProfilePage({ draft: p, setDraft: setP, onSave }: { draft: Profile; setDraft: SetDraft; onSave: () => void }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const { live } = useWorkspace();
   const hasResume = isResume(p.resume);
   const [view, setView] = useState(hasResume ? "preview" : "text");
   const set = <K extends keyof Profile>(k: K, v: Profile[K]) => setP((x) => ({ ...x, [k]: v }));
@@ -42,7 +44,9 @@ export function ProfilePage({ draft: p, setDraft: setP, onSave }: { draft: Profi
     setErrors(({ resume: _, ...rest }) => rest);
     setView("preview");
     toast.success("Resume added. Check it, then save your profile.", {
-      description: "In this demo, scores and tailoring still use the sample resume.",
+      description: live
+        ? "New scores and resumes use it. Jobs already scored keep their score."
+        : "In this demo, scores and tailoring still use the sample resume.",
     });
   });
   const submit = () => {
@@ -163,15 +167,14 @@ export function ProfilePage({ draft: p, setDraft: setP, onSave }: { draft: Profi
             error={fileError}
             preview={p.file?.images?.[0]}
           />
+          {hasResume && !reading && <AttachedResume profile={p} />}
           <div className="flex flex-wrap items-center justify-between gap-inline">
             {reading ? (
               <p role="status" className="min-w-0 flex-1 truncate text-base text-ink-2">
                 Reading {reading}
               </p>
-            ) : hasResume ? (
-              <ResumeName profile={p} />
             ) : (
-              <p className="text-base text-ink-2">No resume yet</p>
+              <p className="text-base text-ink-2">{hasResume ? "What it says" : "No resume yet"}</p>
             )}
             {hasResume && (
               <SegmentedControl value={view} onValueChange={setView} size="sm" aria-label="Show resume as">

@@ -13,12 +13,12 @@ import {
   SegmentedControl,
   Textarea,
 } from "@twoux/ui";
-import { FileText, Send, Target } from "lucide-react";
+import { FileText, Send, Target, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Profile } from "../api";
 import type { Job } from "../jobs/model";
-import { ResumeName } from "../jobs/resume-preview";
+import { AttachedResume } from "../jobs/resume-preview";
 import { Picker, same } from "../lib/shared";
 import { AlertPreview } from "./alerts-page";
 import { FREQUENCIES, SETUPS } from "./answers";
@@ -37,7 +37,7 @@ const How = () => (
     <h2 className="text-base font-semibold text-ink">How it works</h2>
     <ol className="grid gap-group">
       {HOW.map(([icon, title, text]) => (
-        <li key={title} className="flex gap-inline text-base [&_svg]:mt-hair [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-primary-ink">
+        <li key={title} className="flex gap-inline text-base [&_svg]:mt-hair [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-c1">
           {icon}
           <div className="grid">
             <span className="font-medium text-ink">{title}</span>
@@ -56,6 +56,7 @@ export function Onboarding({
   setDraft: setP,
   examples,
   sample,
+  live,
   onStep,
   onDone,
   onLeave,
@@ -66,13 +67,14 @@ export function Onboarding({
   setDraft: SetDraft;
   examples: Job[];
   /** A resume to try the demo with. */ sample: string;
+  /** Whether real services are used, which cost money and see the resume. */ live: boolean;
   onStep: (step: number) => void;
   onDone: (alerts: boolean) => void;
   onLeave: () => void;
   leaveLabel: string;
 }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [typing, setTyping] = useState(() => !p.file && isResume(p.resume));
+  const [typing, setTyping] = useState(false);
   const [guessed, setGuessed] = useState(false);
   const set = <K extends keyof Profile>(k: K, v: Profile[K]) => {
     setErrors({});
@@ -96,6 +98,15 @@ export function Onboarding({
     setTyping(false);
     setP((x) => ({ ...x, resume: sample, file: null }));
   };
+  const editText = () => {
+    flushSync(() => setTyping(true));
+    document.getElementById("setup-resume")?.focus();
+  };
+  const removeResume = () => {
+    flushSync(() => setP((x) => ({ ...x, resume: "", file: null })));
+    // The button that was pressed is gone.
+    document.querySelector<HTMLElement>("[data-paste]")?.focus();
+  };
   const has = isResume(p.resume);
 
   const next = () => {
@@ -105,6 +116,8 @@ export function Onboarding({
         fail("setup-resume", "Add your resume: upload a file or paste the text.");
         return;
       }
+      // Coming back to this step shows the resume, not its text.
+      setTyping(false);
       const titles = p.roles.length ? [] : titlesIn(p.resume);
       if (titles.length) setGuessed(true);
       setP((x) => ({
@@ -161,7 +174,16 @@ export function Onboarding({
               has &&
               !typing && (
                 <div role="status">
-                  <ResumeName profile={p} />
+                  <AttachedResume profile={p}>
+                    {!p.file && p.resume !== sample && (
+                      <Button type="button" variant="outline" size="sm" onClick={editText}>
+                        Edit text
+                      </Button>
+                    )}
+                    <Button type="button" variant="ghost" size="icon-sm" aria-label="Remove resume" onClick={removeResume}>
+                      <X />
+                    </Button>
+                  </AttachedResume>
                 </div>
               )
             )}
@@ -186,15 +208,7 @@ export function Onboarding({
               !has &&
               !reading && (
                 <div className="flex flex-wrap gap-inline">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      flushSync(() => setTyping(true));
-                      document.getElementById("setup-resume")?.focus();
-                    }}
-                  >
+                  <Button type="button" variant="outline" size="sm" data-paste onClick={editText}>
                     Paste text instead
                   </Button>
                   <Button type="button" variant="ghost" size="sm" onClick={useSample}>
@@ -302,7 +316,11 @@ export function Onboarding({
         </OnboardingStep>
       )}
       <div className="flex w-full max-w-4xl flex-wrap items-center justify-between gap-inline">
-        <p className="text-sm text-ink-2">This is a demo with made-up jobs. Nothing is searched or sent.</p>
+        <p className="text-sm text-ink-2">
+          {live
+            ? "Your resume goes to Claude, to score jobs and write resumes. TheirStack gets only your job titles and work set-up."
+            : "This is a demo with made-up jobs. Nothing is searched or sent."}
+        </p>
         <Button type="button" variant="outline" size="sm" onClick={onLeave}>
           {leaveLabel}
         </Button>

@@ -1,6 +1,7 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { streamSSE } from "hono/streaming";
 import type { Envelope } from "./events.ts";
+import { LiveProblem } from "./live.ts";
 import { Qa } from "./qa.ts";
 import {
   ChangeSchema,
@@ -13,10 +14,12 @@ import {
   JobListSchema,
   JobPatchSchema,
   ListNameSchema,
+  NewOverruleSchema,
   LoadSchema,
   PostingSchema,
   ProblemSchema,
   ProfilePatchSchema,
+  SampleSizeSchema,
   SearchUpdateSchema,
   StreamMessageSchema,
   TroubleSchema,
@@ -49,10 +52,17 @@ export function createApp(space: JobWorkspace, { qaTools = false }: { qaTools?: 
 
   app.onError((error, c) => {
     if (error instanceof NotFoundError) return c.json({ message: error.message }, 404);
+    if (error instanceof LiveProblem) return c.json({ message: error.message }, 502);
     console.error(error);
     return c.json({ message: "The server couldn't finish the request." }, 500);
   });
 
+  // The server listens on this computer without a password, and can spend credits. Other websites open in the same browser may not use it.
+  app.use("/api/*", async (c, next) => {
+    if (c.req.method !== "GET" && c.req.header("Sec-Fetch-Site") === "cross-site")
+      return c.json({ message: "Requests from other websites are turned down." }, 403);
+    await next();
+  });
   if (qaTools) app.use("/api/*", qa.middleware);
 
   // Jobs
@@ -92,6 +102,16 @@ export function createApp(space: JobWorkspace, { qaTools = false }: { qaTools?: 
       const { ids, status } = c.req.valid("json");
       return c.json(space.decide(ids, status), 200);
     },
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/jobs/{id}/overrule",
+      operationId: "overruleAdvice",
+      request: { params: param("id", z.string()), body: body(NewOverruleSchema) },
+      responses: change,
+    }),
+    (c) => c.json(space.overrule(c.req.valid("param").id, c.req.valid("json")), 200),
   );
   app.openapi(
     createRoute({
@@ -249,8 +269,14 @@ export function createApp(space: JobWorkspace, { qaTools = false }: { qaTools?: 
     (c) => c.json(settings(space.startAsNewUser()), 200),
   );
   app.openapi(
-    createRoute({ method: "post", path: "/api/workspace/sample", operationId: "useSampleData", responses: workspaceResponse }),
-    (c) => c.json(settings(space.useSampleData()), 200),
+    createRoute({
+      method: "post",
+      path: "/api/workspace/sample",
+      operationId: "useSampleData",
+      request: { query: SampleSizeSchema },
+      responses: workspaceResponse,
+    }),
+    (c) => c.json(settings(space.useSampleData(c.req.valid("query").jobs)), 200),
   );
   app.openapi(
     createRoute({ method: "post", path: "/api/workspace/previous", operationId: "restorePrevious", responses: workspaceResponse }),

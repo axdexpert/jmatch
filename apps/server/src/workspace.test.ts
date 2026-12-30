@@ -49,6 +49,29 @@ describe("undo", () => {
   });
 });
 
+describe("overruling the advice", () => {
+  const mine = { verdict: "apply", reason: "pay", note: "" } as const;
+  it("keeps what the assistant said", () => {
+    const space = sample();
+    const before = job(space, "a4");
+    space.overrule("a4", mine);
+    expect(job(space, "a4")).toMatchObject({ verdict: before?.verdict, score: before?.score, overrules: [mine] });
+  });
+  it("can be undone, and taken back without losing that it happened", () => {
+    const space = sample();
+    const { id } = space.overrule("a4", mine);
+    space.undo(id ?? "");
+    expect(job(space, "a4")?.overrules).toEqual([]);
+    space.overrule("a4", mine);
+    space.overrule("a4", { verdict: null, reason: null, note: "" });
+    expect(job(space, "a4")?.overrules.map(({ verdict }) => verdict)).toEqual(["apply", null]);
+  });
+  it("records nothing when the person agrees", () => {
+    const space = sample();
+    expect(space.overrule("a4", { ...mine, verdict: job(space, "a4")?.verdict ?? "skip" })).toMatchObject({ id: null, jobs: [] });
+  });
+});
+
 describe("work that takes time", () => {
   it("adds new jobs once, however often a search is started", () => {
     const space = sample();
@@ -115,6 +138,14 @@ describe("the API", () => {
     const response = await send(sample(), "/api/jobs", { posting: "https://example.com", url: "", applied: false });
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ message: "Paste the full posting, not only the link." });
+  });
+  it.each([
+    [{ verdict: "apply", reason: null, note: "" }, "Say why, so the advice can be checked later."],
+    [{ verdict: "apply", reason: "other", note: " " }, "Say what the reason is."],
+  ])("wants a reason for overruling", async (payload, message) => {
+    const response = await send(sample(), "/api/jobs/a4/overrule", payload);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ message });
   });
   it("changes nothing when one of the jobs is gone", async () => {
     const space = sample();

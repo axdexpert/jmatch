@@ -1,6 +1,27 @@
 @import "tailwindcss";
 @import "@twoux/ui/styles.css";
+@import "../twoux-theme.css";
 @source "../node_modules/@twoux/ui/src";
+
+/* Buttons: the brand orange, darkened only until a white label reads (4.6:1). Accent text is a step darker, and icons keep the brand orange. */
+@theme static {
+  --color-primary: color-mix(in oklab, var(--color-brand-600) 65%, var(--color-brand-500));
+  --color-primary-hover: var(--color-brand-600);
+  --color-primary-ink: light-dark(var(--color-brand-600), var(--color-brand-300));
+  /* Quieter in dark than the theme's own tint, which reads as an error in this hue. */
+  --color-primary-soft: light-dark(var(--color-brand-50), color-mix(in oklab, var(--color-brand-500) 10%, var(--color-surface)));
+  --color-c1: var(--color-brand-500);
+}
+svg.text-primary-ink,
+.text-primary-ink > svg {
+  color: light-dark(var(--color-brand-500), var(--color-brand-400));
+}
+
+/* The fire in the logo. It is the same in both themes. */
+:root {
+  --logo-fire: #ff4f2e; /* twoux-check-ignore: logo artwork, not interface colour */
+  --logo-flame: #ffb224; /* twoux-check-ignore: logo artwork, not interface colour */
+}
 
 /* Shortcut keys show in a tooltip (key-tips.tsx), not on the button. The search box has room for its key, except on a phone. */
 [data-slot="button"]:not([data-shows-key]) > kbd {
@@ -69,7 +90,7 @@ main {
   background: var(--color-surface);
 }
 /* prettier-ignore */
-main:has(#settings-form, [data-grey-page]) { background: light-dark(#f9f9fa, var(--color-bg)); } /* twoux-check-ignore: this exact page colour was asked for, and no role token has it */
+main:has(#settings-form, [data-grey-page]) { background-color: light-dark(#f9f9fa, var(--color-bg)); } /* twoux-check-ignore: this exact page colour was asked for, and no role token has it */
 
 /* The view tabs run edge to edge with a line above and below. Search and filters have their own band below. */
 [data-list-tools] {
@@ -280,6 +301,21 @@ div:has(> [data-job-panel]) {
 }
 [data-list-search] input[type="search"] {
   height: 28px;
+}
+
+/* Set-up is the first page anyone sees: the logo's fire glows up from the bottom, and the top stays plain behind the logo. */
+main[data-setup] {
+  --fire: color-mix(in oklab, var(--logo-fire) 45%, var(--logo-flame));
+  --glow-fire: light-dark(color-mix(in oklab, var(--fire) 34%, transparent), color-mix(in oklab, var(--fire) 30%, transparent));
+  --glow-flame: light-dark(
+    color-mix(in oklab, var(--logo-flame) 62%, transparent),
+    color-mix(in oklab, var(--logo-flame) 26%, transparent)
+  );
+  --glow-edge: light-dark(color-mix(in oklab, var(--logo-flame) 26%, transparent), color-mix(in oklab, var(--fire) 12%, transparent));
+  background-image:
+    radial-gradient(55% 48% at 50% 108%, var(--glow-flame), transparent),
+    radial-gradient(60% 62% at 14% 112%, var(--glow-fire), transparent),
+    radial-gradient(60% 70% at 90% 110%, var(--glow-fire), transparent), radial-gradient(45% 60% at 100% 30%, var(--glow-edge), transparent);
 }
 
 /* Set-up hangs from one height, so the card stays put from step to step. */

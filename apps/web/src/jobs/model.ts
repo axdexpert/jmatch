@@ -1,4 +1,4 @@
-import type { Job, ListName, Sort, Status, Verdict, View } from "../api";
+import type { Job, ListName, Reason, Sort, Status, Verdict, View } from "../api";
 
 export type { Job, ListName, Sort, Status, View, Views } from "../api";
 export type Filters = View["filters"];
@@ -23,6 +23,21 @@ export const STATUS_OPTIONS = STATUSES.map((status): [Status, string] => [
 ]);
 export const VERDICT: Record<Verdict, string> = { apply: "Apply", maybe: "Worth a look", skip: "Skip" };
 export const SETUP = { remote: "Remote", hybrid: "Hybrid", site: "On site", unknown: "Not stated" };
+export const REASON: Record<Reason, string> = {
+  skills: "My skills",
+  level: "The level",
+  pay: "The pay",
+  place: "The place or set-up",
+  company: "The company",
+  other: "Something else",
+};
+/** Where the person disagreed with the assistant, if they still do. */
+export function overruleOf(job: Job) {
+  const last = job.overrules.at(-1);
+  return last?.verdict ? { ...last, verdict: last.verdict } : null;
+}
+/** The advice that counts: the person's when they disagreed, otherwise the assistant's. */
+export const adviceOf = (job: Job): Verdict => overruleOf(job)?.verdict ?? job.verdict;
 /** What the score is made of, and the most each part can add. */
 export const SCORE_PARTS: { key: keyof Job["parts"]; label: string; max: number }[] = [
   { key: "skills", label: "Skills", max: 40 },
@@ -46,7 +61,7 @@ export type Group = { id: "all" | "apply" | "confirm" | "maybe" | "skip"; label:
 /** Matches, in the order a person should take them. */
 export function groupMatches(jobs: Job[]): Group[] {
   const open = jobs.filter(isOpen).sort((a, b) => b.score - a.score);
-  const advised = (verdict: Verdict) => open.filter((job) => job.status !== "opened" && job.verdict === verdict);
+  const advised = (verdict: Verdict) => open.filter((job) => job.status !== "opened" && adviceOf(job) === verdict);
   const groups: Group[] = [
     { id: "apply", label: VERDICT.apply, jobs: advised("apply") },
     { id: "confirm", label: "Did you apply?", jobs: open.filter((job) => job.status === "opened") },
@@ -63,7 +78,7 @@ function setupOf({ location }: Job): keyof typeof SETUP {
 }
 const FILTER_VALUE: Record<string, (job: Job) => string> = {
   status: (job) => job.status,
-  advice: (job) => job.verdict,
+  advice: adviceOf,
   resume: (job) => (job.resume ? "yes" : "no"),
   setup: setupOf,
 };

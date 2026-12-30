@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { Change, ListName, ProfilePatch, Status, Views, Workspace } from "../api";
+import type { Change, ListName, NewOverrule, ProfilePatch, Status, Views, Workspace } from "../api";
 import {
   decideJobsMutation,
   finishOnboardingMutation,
+  overruleAdviceMutation,
   removeJobsMutation,
   restorePreviousMutation,
   showGuideMutation,
@@ -18,18 +19,23 @@ import { forgetUndo } from "../app/undo";
 import { forgetDraft } from "../setup/draft";
 import { DECIDE, REMOVE, reload, saveChange, saveSearch, saveWorkspace, workspaceQuery } from "./queries";
 
+/** Enough that the list has to be drawn a screen at a time. They come in while you watch. */
+const SAMPLE_JOBS = 5000;
+
 /** Changes to jobs. Every answer goes through the same version check. */
 export function useJobActions() {
   const client = useQueryClient();
   const onSuccess = (change: Change) => void saveChange(client, change);
   const decide = useMutation({ ...decideJobsMutation(), mutationKey: DECIDE, onSuccess });
   const remove = useMutation({ ...removeJobsMutation(), mutationKey: REMOVE, onSuccess });
+  const overrule = useMutation({ ...overruleAdviceMutation(), onSuccess });
   const undo = useMutation({ ...undoChangeMutation(), onSuccess });
   const tailor = useMutation({ ...tailorResumesMutation(), onSuccess });
   const search = useMutation({ ...startSearchMutation(), onSuccess: (update) => void saveSearch(client, update) });
   return {
     decide: (ids: string[], status: Status) => decide.mutateAsync({ body: { ids, status } }),
     remove: (ids: string[]) => remove.mutateAsync({ body: { ids } }),
+    overrule: (id: string, body: NewOverrule) => overrule.mutateAsync({ path: { id }, body }),
     undo: async ({ id }: Change) => void (id && (await undo.mutateAsync({ path: { id } }))),
     tailor: (ids: string[]) => tailor.mutate({ body: { ids } }),
     search: () => search.mutate({}),
@@ -73,7 +79,7 @@ export function useWorkspaceSwap() {
   const finish = useMutation({ ...finishOnboardingMutation(), onSuccess });
   return {
     newUser: () => newUser.mutateAsync({}),
-    sample: () => sample.mutateAsync({}),
+    sample: () => sample.mutateAsync({ query: { jobs: SAMPLE_JOBS } }),
     previous: () => previous.mutateAsync({}),
     finish: (alertsOn: boolean) => finish.mutateAsync({ body: { alertsOn } }),
   };

@@ -14,11 +14,13 @@ export const listSearchSchema = z.object({
   q: z.string().optional().catch(undefined),
   filters: z.string().optional().catch(undefined),
   sort: z.string().optional().catch(undefined),
+  /** Only the tracker has a board. */
+  layout: z.enum(["board"]).optional().catch(undefined),
   /** The open job's tab. */
   tab: z.enum(PANEL_TABS).optional().catch(undefined),
 });
 export type ListSearch = z.infer<typeof listSearchSchema>;
-export type ListState = { view: View; filters: Filters; sort: Sort | null; query: string };
+export type ListState = { view: View; filters: Filters; sort: Sort | null; query: string; board: boolean };
 
 const NONE = "none";
 
@@ -58,13 +60,15 @@ export function readList(search: ListSearch, { views, defaultId }: Views): ListS
     filters: search.filters === undefined ? view.filters : readFilters(search.filters),
     sort: search.sort === undefined ? view.sort : readSort(search.sort),
     query: search.q ?? "",
+    board: search.layout === "board",
   };
 }
 
 /** The view is always written, so changing the default view doesn't change what an open list shows. */
-export function writeList({ view, filters, sort, query }: ListState): ListSearch {
+export function writeList({ view, filters, sort, query, board }: ListState): ListSearch {
   return {
     view: view.id,
+    ...(board && { layout: "board" as const }),
     ...(query && { q: query }),
     ...(!sameFilters(filters, view.filters) && { filters: writeFilters(filters) }),
     ...(!sameSort(sort, view.sort) && { sort: writeSort(sort) }),

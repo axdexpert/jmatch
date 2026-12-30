@@ -28,6 +28,12 @@ export const TailoredResumeSchema = z
   .object({ lines: z.array(ResumeLineSchema), changes: z.array(z.string()), at: time })
   .openapi("TailoredResume");
 
+export const ReasonSchema = z.enum(["skills", "level", "pay", "place", "company", "other"]).openapi("Reason");
+/** The person disagreed with the assistant's advice, and said why. A null verdict takes the assistant's advice back. */
+export const OverruleSchema = z
+  .object({ verdict: orNull(VerdictSchema), reason: orNull(ReasonSchema), note: z.string(), at: time })
+  .openapi("Overrule");
+
 export const JobSchema = z
   .object({
     id: z.string(),
@@ -41,7 +47,10 @@ export const JobSchema = z
     description: z.string(),
     parts: z.object({ skills: z.number(), level: z.number(), prefs: z.number(), place: z.number() }),
     score: z.number().int().min(0).max(100),
+    /** What the assistant advised. It stays as it was when the person disagrees. */
     verdict: VerdictSchema,
+    /** Every time the person disagreed, oldest first. The last one counts. */
+    overrules: z.array(OverruleSchema),
     blocker: z.string(),
     why: z.array(z.string()),
     gaps: z.array(z.string()),
@@ -53,6 +62,8 @@ export const JobSchema = z
     history: z.array(z.object({ status: StatusSchema, at: time })),
     /** A resume for this job is being written right now. */
     tailoring: z.boolean(),
+    /** Why the last resume couldn't be written. */
+    problem: z.string().optional(),
     resume: TailoredResumeSchema.optional(),
   })
   .openapi("Job");
@@ -65,6 +76,8 @@ export const SearchSchema = z
     total: z.number().int(),
     /** The jobs the last search added, once it is over. */
     found: z.array(z.string()),
+    /** What went wrong in the last search, when something did. */
+    problem: z.string().optional(),
   })
   .openapi("Search");
 export const SearchUpdateSchema = z.object({ version: z.number().int(), search: SearchSchema }).openapi("SearchUpdate");
@@ -146,10 +159,15 @@ export const WorkspaceSchema = z
     guide: z.boolean(),
     /** Whether there is an earlier workspace to go back to. */
     hasPrevious: z.boolean(),
+    /** Whether real services find, score and write here. The sample is scripted on every server. */
+    live: z.boolean(),
     /** Whether this server has the tools for testing bad days. */
     qaTools: z.boolean(),
   })
   .openapi("Workspace");
+
+/** More jobs on top of the hand-written ones. They come in live. */
+export const SampleSizeSchema = z.object({ jobs: z.coerce.number().int().min(0).max(5000).default(0) });
 
 /** For trying the product before adding anything. */
 export const ExampleSchema = z.object({ resume: z.string(), jobs: z.array(JobSchema) }).openapi("Example");
@@ -160,6 +178,11 @@ export const JobPatchSchema = z
   .object({ notes: z.string().max(10_000), lines: z.array(ResumeLineSchema.pick({ id: true, text: true, on: true })) })
   .partial()
   .openapi("JobPatch");
+export const NewOverruleSchema = z
+  .object({ verdict: orNull(VerdictSchema), reason: orNull(ReasonSchema), note: z.string().trim().max(300) })
+  .refine(({ verdict, reason }) => verdict === null || reason !== null, "Say why, so the advice can be checked later.")
+  .refine(({ reason, note }) => reason !== "other" || note !== "", "Say what the reason is.")
+  .openapi("NewOverrule");
 export const PostingSchema = z
   .object({
     posting: z.string().trim().min(80, "Paste the full posting, not only the link."),
@@ -187,6 +210,7 @@ export const DropSchema = z.object({ /** How long new connections are turned dow
 export const ProblemSchema = z.object({ message: z.string() }).openapi("Problem");
 
 export type Status = z.infer<typeof StatusSchema>;
+export type Verdict = z.infer<typeof VerdictSchema>;
 export type ResumeLine = z.infer<typeof ResumeLineSchema>;
 export type TailoredResume = z.infer<typeof TailoredResumeSchema>;
 export type Job = z.infer<typeof JobSchema>;
@@ -196,6 +220,8 @@ export type SearchUpdate = z.infer<typeof SearchUpdateSchema>;
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 export type StreamMessage = z.infer<typeof StreamMessageSchema>;
 export type Trouble = z.infer<typeof TroubleSchema>;
+export type Reason = z.infer<typeof ReasonSchema>;
+export type NewOverrule = z.infer<typeof NewOverruleSchema>;
 export type Change = z.infer<typeof ChangeSchema>;
 export type Profile = z.infer<typeof ProfileSchema>;
 export type ProfilePatch = z.infer<typeof ProfilePatchSchema>;
